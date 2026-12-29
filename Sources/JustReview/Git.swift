@@ -1,6 +1,6 @@
 import Foundation
 
-/// One file in the list, relative to HEAD. Read-only: we never write to the repo.
+/// One file in the list, relative to HEAD.
 struct FileChange: Identifiable, Hashable {
     /// Git status letter (M, A, D, R, C, T, U), "?" for untracked, " " for unchanged
     /// (only listed when "Show All Files" is on).
@@ -43,7 +43,8 @@ struct GitError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Thin wrapper around the git CLI. Only read-only commands are used.
+/// Thin wrapper around the git CLI. Its commands only read, except for the two the user asks
+/// for and confirms: reverting and stashing files (see `WorkingTree.swift`).
 enum Git {
     struct Output {
         let status: Int32
@@ -51,21 +52,27 @@ enum Git {
         var text: String { String(decoding: data, as: UTF8.self) }
     }
 
-    static func run(_ args: [String], in dir: URL) throws -> Output {
+    /// - Parameter changing: the command changes the repository. Its paths are taken as they
+    ///   are (a "*" in a file's name is no pattern), and the output has what git said on stderr.
+    static func run(_ args: [String], in dir: URL, changing: Bool = false) throws -> Output {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["git", "-c", "core.quotepath=off"] + args
         process.currentDirectoryURL = dir
 
         var env = ProcessInfo.processInfo.environment
-        // Don't take index.lock for `git status` refreshes; we only read.
-        env["GIT_OPTIONAL_LOCKS"] = "0"
+        if changing {
+            env["GIT_LITERAL_PATHSPECS"] = "1"
+        } else {
+            // Don't take index.lock for `git status` refreshes; we only read.
+            env["GIT_OPTIONAL_LOCKS"] = "0"
+        }
         env["GIT_PAGER"] = "cat"
         process.environment = env
 
         let out = Pipe()
         process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
+        process.standardError = changing ? out : FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
 
         try process.run()

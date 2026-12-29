@@ -3,8 +3,9 @@ import SwiftUI
 
 // MARK: - File list
 
-/// The Changes and the Files tab: the files as a tree, the shown file selected. Each tab has a
-/// list of its own (see `FileListPanes`), so nothing carries over from one to the other.
+/// The Changes and the Files tab: the files as a tree, the shown file selected. More files can
+/// be marked along with it (⌘-click, ⇧-click), to stash or revert their changes together. Each
+/// tab has a list of its own (see `FileListPanes`), so nothing carries over from one to the other.
 struct FileListView: View {
     @ObservedObject var model: RepoModel
     let handle: WindowHandle
@@ -19,12 +20,14 @@ struct FileListView: View {
                     unchanged: showAll ? model.unchanged : [], selection: model.selection,
                     font: FontPrefs.listFont(family: family, size: size),
                     select: { model.selection = $0 },
-                    // Right-click or ⌘-click: the file's diff in a window of its own (no file
+                    // Right-click or ⌥-click: the file's diff in a window of its own (no file
                     // list, no annotations pane).
                     openInNewWindow: { path in
                         guard let root = model.root else { return }
                         WindowRouter.shared.openFileWindow(root: root, file: path)
-                    })
+                    },
+                    revert: { model.confirmRevert($0) },
+                    stash: { model.confirmStash($0) })
         // Sidebar controls live in the sidebar's part of the toolbar (right-aligned).
         .toolbar {
             ToolbarItemGroup {
@@ -119,6 +122,8 @@ private struct FileOutline: NSViewRepresentable {
     let font: NSFont
     let select: (String) -> Void
     let openInNewWindow: (String) -> Void
+    let revert: ([String]) -> Void
+    let stash: ([String]) -> Void
 
     func makeNSView(context: Context) -> NSView {
         let container = NSView()
@@ -137,6 +142,8 @@ private struct FileOutline: NSViewRepresentable {
         let other = showAll ? panes.changes : panes.files
         shown.select = select
         shown.openInNewWindow = openInNewWindow
+        shown.revert = revert
+        shown.stash = stash
         shown.update(root: root, changes: changes, unchanged: unchanged, selection: selection, font: font)
         guard shown.scrollView.isHidden else { return }
         // The keyboard stays in the file list when it was there.
@@ -169,14 +176,21 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
     let outline = FileOutlineView()
     var select: (String) -> Void = { _ in }
     var openInNewWindow: (String) -> Void = { _ in }
+    /// Ask, then revert or stash the changes of these files.
+    var revert: ([String]) -> Void = { _ in }
+    var stash: ([String]) -> Void = { _ in }
 
     private var loaded = false
     private var root: URL?
     private var changes: [FileChange] = []
     private var unchanged: [FileChange] = []
     private var font: NSFont?
-    /// The file shown in the diff area: its row is the selected one.
+    /// The file shown in the diff area: its row is selected.
     private var selection: String?
+    /// The files whose rows are selected: the shown file, and those marked along with it
+    /// (⌘-click, ⇧-click). Kept by path, since a reload leaves the outline view's selection on
+    /// the same row numbers, whatever files are there then.
+    private var marked: Set<String> = []
     private var roots: [FileOutlineItem] = []
     private var folders: [String: FileOutlineItem] = [:]
     private var files: [String: FileOutlineItem] = [:]
@@ -198,7 +212,7 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
         outline.style = .sourceList
         outline.rowSizeStyle = .custom
         outline.indentationPerLevel = 13
-        outline.allowsMultipleSelection = false
+        outline.allowsMultipleSelection = true
         outline.allowsEmptySelection = true
         outline.autoresizesOutlineColumn = false
         outline.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
@@ -206,7 +220,7 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
         outline.setAccessibilityLabel(showAll ? "Files" : "Changes")
         outline.dataSource = self
         outline.delegate = self
-        outline.commandClicked = { [weak self] path in self?.openInNewWindow(path) }
+        outline.optionClicked = { [weak self] path in self?.openInNewWindow(path) }
         outline.target = self
         outline.doubleAction = #selector(openClickedFile)
         let menu = NSMenu()
@@ -233,6 +247,7 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
             expansion = [:]
             folders = [:]
             files = [:]
+            marked = []
         }
         if fontChanged {
             self.font = font
@@ -298,15 +313,31 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
         }
     }
 
-    /// Selects the shown file's row; no row when the file isn't listed or is in a folded folder.
+    /// Selects the shown file's row, and with it the rows of the files marked along with it; no
+    /// row when the shown file isn't listed or is in a folded folder. Another file shown (from
+    /// elsewhere than a click here) is the only one selected.
     private func syncSelection() {
-        let row = selection.flatMap { files[$0] }.map { outline.row(forItem: $0) } ?? -1
-        if outline.selectedRow != row {
+        var rows = IndexSet()
+        if let selection, let row = row(of: selection) {
+            rows.insert(row)
+            if marked.contains(selection) {
+                for path in marked { if let row = self.row(of: path) { rows.insert(row) } }
+            }
+        }
+        marked = Set(rows.compactMap { (outline.item(atRow: $0) as? FileOutlineItem)?.path })
+        if outline.selectedRowIndexes != rows {
             applying = true
-            outline.selectRowIndexes(row >= 0 ? [row] : [], byExtendingSelection: false)
+            outline.selectRowIndexes(rows, byExtendingSelection: false)
             applying = false
         }
         updateCellColors()
+    }
+
+    /// The row of a listed file; nil when it's in a folded folder.
+    private func row(of path: String) -> Int? {
+        guard let item = files[path] else { return nil }
+        let row = outline.row(forItem: item)
+        return row >= 0 ? row : nil
     }
 
     /// Unfolds the folders leading to the shown file, selects its row and scrolls it into view.
@@ -380,14 +411,29 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
 
     func outlineViewSelectionDidChange(_ notification: Notification) {
         guard !applying else { return }
-        if let item = outline.item(atRow: outline.selectedRow) as? FileOutlineItem, !item.isFolder {
-            guard item.path != selection else { return }
-            selection = item.path
-            updateCellColors()
-            select(item.path)
-        } else {
+        let items = outline.selectedRowIndexes.compactMap { outline.item(atRow: $0) as? FileOutlineItem }
+        guard !items.isEmpty, !items.contains(where: \.isFolder) else {
             syncSelection() // e.g. the folder took over the selection when it was folded
+            return
         }
+        let paths = items.map(\.path)
+        let added = paths.filter { !marked.contains($0) }
+        marked = Set(paths)
+        // The file shown is the one clicked last. It stays when the mark was taken off another
+        // file; when it was taken off the shown file itself, another marked file is shown.
+        let clicked = (outline.item(atRow: outline.selectedRow) as? FileOutlineItem)?.path
+        let shown: String
+        if added.isEmpty, let selection, marked.contains(selection) {
+            shown = selection
+        } else if let clicked, added.isEmpty || added.contains(clicked) {
+            shown = clicked
+        } else {
+            shown = added.last ?? paths[0]
+        }
+        updateCellColors()
+        guard shown != selection else { return }
+        selection = shown
+        select(shown)
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
@@ -424,21 +470,31 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
         guard let item = outline.item(atRow: outline.clickedRow) as? FileOutlineItem, !item.isFolder else { return }
         let path = item.path
         menu.addItem(ActionMenuItem("Open in New Window") { [weak self] in self?.openInNewWindow(path) })
-        guard let root, FileActions.exists(path, in: root) else { return }
-        menu.addItem(.separator())
-        menu.addItem(ActionMenuItem("Open in Default App") { FileActions.openInDefaultApp(path, in: root) })
-        let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
-        let apps = FileActions.apps(for: path, in: root)
-        let submenu = NSMenu()
-        for (index, app) in apps.enumerated() {
-            submenu.addItem(ActionMenuItem(FileActions.appName(app) + (index == 0 ? " (default)" : "")) {
-                FileActions.open(path, in: root, with: app)
-            })
-            if index == 0 && apps.count > 1 { submenu.addItem(.separator()) }
+        if let root, FileActions.exists(path, in: root) {
+            menu.addItem(.separator())
+            menu.addItem(ActionMenuItem("Open in Default App") { FileActions.openInDefaultApp(path, in: root) })
+            let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+            let apps = FileActions.apps(for: path, in: root)
+            let submenu = NSMenu()
+            for (index, app) in apps.enumerated() {
+                submenu.addItem(ActionMenuItem(FileActions.appName(app) + (index == 0 ? " (default)" : "")) {
+                    FileActions.open(path, in: root, with: app)
+                })
+                if index == 0 && apps.count > 1 { submenu.addItem(.separator()) }
+            }
+            openWith.submenu = submenu
+            menu.addItem(openWith)
+            menu.addItem(ActionMenuItem("Reveal in Finder") { FileActions.revealInFinder(path, in: root) })
         }
-        openWith.submenu = submenu
-        menu.addItem(openWith)
-        menu.addItem(ActionMenuItem("Reveal in Finder") { FileActions.revealInFinder(path, in: root) })
+        // Stash and revert are for the marked files when the click is on one of them, as in
+        // Finder, and else for the clicked file. Only changed files have something to take back.
+        let changed = changes.map(\.path)
+        let targets = marked.contains(path) ? changed.filter(marked.contains) : changed.filter { $0 == path }
+        guard !targets.isEmpty else { return }
+        let files = targets.count == 1 ? "" : " in \(targets.count) Files"
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("Stash Changes\(files)…") { [weak self] in self?.stash(targets) })
+        menu.addItem(ActionMenuItem("Revert Changes\(files)…") { [weak self] in self?.revert(targets) })
     }
 }
 
@@ -457,11 +513,12 @@ private final class ActionMenuItem: NSMenuItem {
     @objc private func run() { handler() }
 }
 
-/// The outline view of a file list: a click anywhere on a folder folds or unfolds it, ⌘-click
+/// The outline view of a file list: a click anywhere on a folder folds or unfolds it, ⌥-click
 /// opens a file in a window of its own, and ↑/↓ step from file to file, past the folders. (A
-/// double-click on a file is the pane's `doubleAction`.)
+/// double-click on a file is the pane's `doubleAction`; ⌘-click and ⇧-click mark files, as in
+/// any list.)
 fileprivate final class FileOutlineView: NSOutlineView {
-    var commandClicked: (String) -> Void = { _ in }
+    var optionClicked: (String) -> Void = { _ in }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
@@ -471,8 +528,8 @@ fileprivate final class FileOutlineView: NSOutlineView {
                 if isItemExpanded(item) { animator().collapseItem(item) } else { animator().expandItem(item) }
                 return
             }
-            if event.modifierFlags.contains(.command) {
-                commandClicked(item.path) // this window keeps its file
+            if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .option {
+                optionClicked(item.path) // this window keeps its file
                 return
             }
         }

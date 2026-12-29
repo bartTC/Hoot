@@ -11,6 +11,9 @@ macOS 15 or later on Apple Silicon.
 ## Features
 
 - **Everything that changed:** staged, unstaged and untracked files, shown as a tree.
+- **Stash or revert files:** mark one or more files in the list (⌘-click, ⇧-click) and
+  right-click them. Stash Changes… keeps their changes in a git stash, Revert Changes… takes
+  the files back to the last commit; a new file is moved to the Trash. Both ask first.
 - **Stacked or side-by-side diffs** with changed words highlighted and optional line wrapping,
   just the changed parts or the whole file.
 - **All changes on one page:** Show All Changes (⇧⌘A) lists every file's changes one after
@@ -89,7 +92,8 @@ Choose **JustReview → Install Command Line Tool…** to get the `jrev` command
 | ⌘G / ⇧⌘G | Next / previous match (in the find field: Return / ⇧Return) |
 | ⌥⌘B | Show blame |
 | ⌃⌘1 / ⌃⌘2 / ⌃⌘3 | Changes / all files / history |
-| ⌘-click | Open a file's diff in its own window |
+| ⌥-click | Open a file's diff in its own window |
+| ⌘-click / ⇧-click in the file list | Mark more files, to stash or revert their changes together (right-click) |
 | ⌥⌘A | Show or hide annotations |
 | ⌘C | Copy the marked lines' code, or else the annotations as Markdown |
 | ⇧⌘C | Copy annotations as Markdown |

@@ -16,6 +16,17 @@ All notable changes to JustReview. The format follows
   or Done closes the bar.
 - A double-click on a file in the Changes or the Files list opens it in its default app, like
   File → Open File in Default App (⌥⌘O).
+- Stash Changes… and Revert Changes… in the file list's context menu, for the file clicked or
+  for all marked files: ⌘-click and ⇧-click mark more files along with the one shown. A stash
+  keeps the files' changes (`git stash pop` brings them back) and can have a message. A
+  revert takes the files back to the last commit: changed and deleted files are as they
+  were, a renamed file has its old name again, and a new file is moved to the Trash. Both
+  ask first. These are the first commands with which JustReview changes a repository.
+
+### Changed
+
+- ⌥-click, not ⌘-click, opens a file's diff in its own window: ⌘-click marks files, as in
+  any list. Open in New Window in the context menu is as before.
 
 ## [1.6.0] - 2026-12-29
 

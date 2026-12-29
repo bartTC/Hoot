@@ -128,7 +128,7 @@ final class WindowRouter {
         }
     }
 
-    /// Opens one file's diff in a window of its own (⌘-click, Open in New Window).
+    /// Opens one file's diff in a window of its own (⌥-click, Open in New Window).
     func openFileWindow(root: URL, file: String) {
         openWindow?(value: RepoTab(root: root.path, file: file, standalone: true))
     }
