@@ -21,6 +21,9 @@ macOS 15 or later on Apple Silicon.
   of it side by side. Blocks are annotated like lines: the annotation is on the block's source
   lines (`README.md:3-5`). The text has its own font, size and line height in
   Settings → Fonts.
+- **Find:** ⌘F looks for text in what the diff shows (a file, all changes on one page, a
+  commit, also rendered Markdown) and highlights every match; ⌘G and ⇧⌘G go to the next and
+  the previous one.
 - **Annotations for your LLM:** double-click any line, or a file's name, to add an annotation —
   or click a line and just start typing. It's written right under the line; Return or a
   click anywhere else saves it, Esc cancels.
@@ -82,6 +85,8 @@ Choose **JustReview → Install Command Line Tool…** to get the `jrev` command
 | ⇧⌘A | Show all changes on one page |
 | ⇧⌘M | Render Markdown files, or show their source |
 | ⌥Z | Wrap lines |
+| ⌘F | Find in the diff shown (Esc closes the find bar) |
+| ⌘G / ⇧⌘G | Next / previous match (in the find field: Return / ⇧Return) |
 | ⌥⌘B | Show blame |
 | ⌃⌘1 / ⌃⌘2 / ⌃⌘3 | Changes / all files / history |
 | ⌘-click | Open a file's diff in its own window |

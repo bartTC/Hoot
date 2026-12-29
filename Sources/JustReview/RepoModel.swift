@@ -85,6 +85,8 @@ final class RepoModel: ObservableObject {
     @Published var editing: EditSession?
     /// The open editor's text.
     let editorDraft = EditorDraft()
+    /// Find in the diff area (⌘F).
+    let find = FindState()
     /// Lines marked by clicking or dragging (to annotate together or copy).
     @Published var mark: LineMark?
     /// Frames of the line rows currently on screen, for finding the line under a drag.

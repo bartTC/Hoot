@@ -29,16 +29,19 @@ struct ContentView: View {
     /// The diff with its toolbar items. They're declared on the detail column itself so they
     /// (and the spacer pushing the buttons right) land in the detail part of the toolbar.
     private var diffView: some View {
-        Group {
-            if showsChrome && model.sidebarTab == .history {
+        let inHistory = showsChrome && model.sidebarTab == .history
+        return VStack(spacing: 0) {
+            // The find bar (⌘F), above whatever the diff area shows. A file shown alone starts
+            // with its name, with no line above it.
+            FindBar(find: model.find, escCloses: model.editing == nil,
+                    divider: !inHistory && !allChangesWanted)
+            if inHistory {
                 CommitDetailView(model: model, mode: mode)
             } else if allChangesShown {
                 AllChangesView(model: model, mode: mode)
             } else {
-                VStack(spacing: 0) {
-                    if allChangesWanted { TooManyChangesNotice() }
-                    DiffDetailView(model: model, mode: mode, showsFileList: showsChrome)
-                }
+                if allChangesWanted { TooManyChangesNotice() }
+                DiffDetailView(model: model, mode: mode, showsFileList: showsChrome)
             }
         }
         .toolbar {
@@ -363,8 +366,16 @@ struct DiffDetailView: View {
     /// False in a file's own window: change navigation then stays within the file.
     var showsFileList = true
 
+    /// The file shown, for Find to look through (nothing while it loads, or for a picture).
+    private var findFiles: [FindFile] {
+        guard let change = model.selectedChange, let diff = model.rendered, diff.changeID == change.id,
+              !diff.isBinary else { return [] }
+        return [FindFile(id: change.path, diff: diff, layout: change.isUnchanged ? .unified : mode)]
+    }
+
     var body: some View {
         detail
+            .findContent(model.find, files: findFiles)
             .onChange(of: tabWidth) { model.reloadDiff() }
             .onChange(of: syntaxHighlighting) { model.reloadDiff() }
             .onChange(of: lightTheme) { model.reloadDiff() }
@@ -533,15 +544,7 @@ struct DiffDetailView: View {
                            alignment: .topLeading)
                 }
                 .defaultScrollAnchor(.topLeading)
-                .background {
-                    // Esc unmarks the marked lines (an open editor's Cancel takes Esc first).
-                    if model.mark != nil && model.editing == nil {
-                        Button("") { model.mark = nil }
-                            .keyboardShortcut(.cancelAction)
-                            .opacity(0)
-                            .frame(width: 0, height: 0)
-                    }
-                }
+                .background { UnmarkOnEscape(model: model) }
                 // Reset scroll on file/mode/wrap change, and between rendered Markdown and source.
                 .id("\(change.id)|\(layout.rawValue)|\(wrapLines)|\(markdown != nil)")
                 .background(codeBackground)
@@ -554,6 +557,14 @@ struct DiffDetailView: View {
                 }
                 .onChange(of: model.changeJump) {
                     jump(proxy, diff: diff, change: change, layout: layout)
+                }
+                .onFindReveal(model.find) { match in
+                    guard match.slot.file == change.path else { return }
+                    // Unwrapped lines scroll sideways too, as far as the match is along the line.
+                    let x = lineMode == .scroll ? match.fraction(of: diff.maxColumns) : 0
+                    DispatchQueue.main.async {
+                        withAnimation { proxy.scrollTo(match.slot.row, anchor: UnitPoint(x: x, y: 0.3)) }
+                    }
                 }
             }
             }
@@ -1068,7 +1079,8 @@ struct UnifiedRowView: View {
                         Text(DiffStyle.marker(row.kind))
                             .foregroundStyle(numberTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
                             .frame(width: 16)
-                        Text(row.text)
+                        FindableText(find: model.find, text: row.text,
+                                     slot: FindSlot(file: path, row: row.id, column: 0))
                             .diffLine(lineMode)
                             .padding(.leading, columnWidth)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1188,7 +1200,8 @@ private struct SideCellView: View {
                 Text(DiffStyle.marker(cell.kind))
                     .foregroundStyle(numberTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
                     .frame(width: 14)
-                Text(cell.text)
+                FindableText(find: model.find, text: cell.text,
+                             slot: .side(column, of: rowID, in: path, unchanged: cell.kind == .context))
                     .diffLine(lineMode)
                     .padding(.leading, columnWidth)
                     .frame(maxWidth: .infinity, alignment: .leading)

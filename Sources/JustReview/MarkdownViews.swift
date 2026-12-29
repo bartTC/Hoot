@@ -222,6 +222,11 @@ private struct MarkdownCell: View {
         }
     }
 
+    /// Where Find has the block's text (an unchanged block is the same in both halves).
+    private func findSlot(cell: Int = 0) -> FindSlot {
+        .side(column, of: rowID, in: path, unchanged: row.change == .context, cell: cell)
+    }
+
     /// The line number stands on the block's first line of text.
     private var alignment: VerticalAlignment {
         switch row.content {
@@ -255,7 +260,7 @@ private struct MarkdownCell: View {
                         .padding(.trailing, 7)
                         .padding(.leading, indent - Self.listIndent)
                 }
-                Text(withCodeFont(text, textSize: size(style)))
+                FindableText(find: model.find, text: withCodeFont(text, textSize: size(style)), slot: findSlot())
                     .font(font(style))
                     .lineSpacing(leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -268,7 +273,7 @@ private struct MarkdownCell: View {
             let ground = UnevenRoundedRectangle(
                 topLeadingRadius: edge.first ? 6 : 0, bottomLeadingRadius: edge.last ? 6 : 0,
                 bottomTrailingRadius: edge.last ? 6 : 0, topTrailingRadius: edge.first ? 6 : 0)
-            Text(text)
+            FindableText(find: model.find, text: text, slot: findSlot())
                 .font(Font(FontPrefs.markdownCodeFont(family: codeFamily, textSize: textSize) as CTFont))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, linePadding)
@@ -287,7 +292,8 @@ private struct MarkdownCell: View {
             let widths = table.widths(font: headerFont, maxWidth: max(width - indent - quote, 120))
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
-                    Text(withCodeFont(cell, textSize: textSize))
+                    FindableText(find: model.find, text: withCodeFont(cell, textSize: textSize),
+                                 slot: findSlot(cell: index))
                         .font(header ? Font(headerFont as CTFont) : font(.body))
                         .lineSpacing(leading)
                         .multilineTextAlignment(textAlignment(table, index))

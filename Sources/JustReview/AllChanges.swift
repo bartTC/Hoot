@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Identifies a row of one of the files shown on one page: rows are numbered per file, so the
-/// file is part of it (for scrolling to the row).
-private struct PageRowID: Hashable {
+/// Identifies a row of one of the files shown on one page (all changes, or a commit): rows are
+/// numbered per file, so the file is part of it (for scrolling to the row).
+struct PageRowID: Hashable {
     let path: String
     let row: Int
 }
 
-private struct PageRow<Row: Identifiable>: Identifiable where Row.ID == Int {
+struct PageRow<Row: Identifiable>: Identifiable where Row.ID == Int {
     let path: String
     let row: Row
     var id: PageRowID { PageRowID(path: path, row: row.id) }
@@ -54,6 +54,8 @@ struct AllChangesView: View {
 
     var body: some View {
         detail
+            .findContent(model.find, files: (model.allChanges ?? []).filter { !$0.diff.isBinary }
+                .map { FindFile(id: $0.id, diff: $0.diff, layout: mode) })
             .onChange(of: tabWidth) { model.reloadDiff() }
             .onChange(of: syntaxHighlighting) { model.reloadDiff() }
             .onChange(of: lightTheme) { model.reloadDiff() }
@@ -134,21 +136,22 @@ struct AllChangesView: View {
                     .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
                         if scrollsSideways { scrollX.value = x }
                     }
-                    .background {
-                        // Esc unmarks the marked lines (an open editor's Cancel takes Esc first).
-                        if model.mark != nil && model.editing == nil {
-                            Button("") { model.mark = nil }
-                                .keyboardShortcut(.cancelAction)
-                                .opacity(0)
-                                .frame(width: 0, height: 0)
-                        }
-                    }
+                    .background { UnmarkOnEscape(model: model) }
                     .id("\(mode.rawValue)|\(wrapLines)") // back to the top on mode/wrap change
                     .background(codeBackground)
                     .onAppear { scrollIfRequested(proxy, files: files) }
                     .onChange(of: model.scrollRequest) { scrollIfRequested(proxy, files: files) }
                     .onChange(of: model.selection) { showSelectedFile(proxy, files: files) }
                     .onChange(of: model.changeJump) { jump(proxy, files: files) }
+                    .onFindReveal(model.find) { match in
+                        guard let file = files.first(where: { $0.id == match.slot.file }) else { return }
+                        collapsed.value.remove(file.id)
+                        cursor.value = .file(file.id) // ⌥⌘↓/↑ go on from this file
+                        // Unwrapped lines scroll sideways too, as far as the match is along the line.
+                        let sideways = scrollsSideways && file.diff.markdown == nil
+                        scroll(proxy, to: PageRowID(path: file.id, row: match.slot.row),
+                               anchor: UnitPoint(x: sideways ? match.fraction(of: maxColumns) : 0, y: 0.3))
+                    }
                 }
             }
         }

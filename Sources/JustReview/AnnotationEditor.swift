@@ -157,6 +157,7 @@ private struct AnnotationEditorEvents: ViewModifier {
         guard let window = event.window, window === handle.window else { return false }
         if event.type == .leftMouseDown {
             saveOnClickOutside(event)
+            model.find.resignFocusOnClickOutside(event)
             return false // the click goes on as usual (marks a line, picks a file, …)
         }
         guard model.mark != nil,

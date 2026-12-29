@@ -215,6 +215,17 @@ struct AppCommands: Commands {
             Button("Clear Annotations…") { model?.confirmClearAnnotations() }
                 .keyboardShortcut("r")
                 .disabled(model?.annotations.isEmpty ?? true)
+            Divider()
+            // Find in what the diff area shows, with the keys every Mac app has for it.
+            Menu("Find") {
+                Button("Find…") { model?.showFind() }
+                    .keyboardShortcut("f")
+                Button("Find Next") { model?.find.step(forward: true) }
+                    .keyboardShortcut("g")
+                Button("Find Previous") { model?.find.step(forward: false) }
+                    .keyboardShortcut("g", modifiers: [.shift, .command])
+            }
+            .disabled(model?.root == nil)
         }
     }
 }

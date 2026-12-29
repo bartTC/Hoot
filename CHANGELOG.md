@@ -4,6 +4,17 @@ All notable changes to JustReview. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Find (Edit → Find → Find…, ⌘F): a find bar above the diff looks for text in what the diff
+  area shows: the file, all changes on one page, or a commit, also in rendered Markdown.
+  Every match is highlighted, and the bar says how many there are. Return or ⌘G goes to the
+  next match, ⇧Return or ⇧⌘G to the previous one; after the last one comes the first one
+  again. Upper and lower case are the same. Side by side, an unchanged line counts once. Esc
+  or Done closes the bar.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

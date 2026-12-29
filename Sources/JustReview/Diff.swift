@@ -176,6 +176,8 @@ struct RenderedDiff {
     var markdown: MarkdownDocument? = nil
     /// Rendered Markdown was asked for (it may still be shown as source: too large, no content).
     var markdownRequested = false
+    /// Tells this rendering from every other one, without comparing the rows.
+    let renderID = UUID()
 }
 
 enum DiffStyle {

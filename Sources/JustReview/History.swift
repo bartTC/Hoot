@@ -130,8 +130,16 @@ struct CommitDetailView: View {
 
     private var codeBackground: Color { Color(nsColor: theme.background ?? .textBackgroundColor) }
 
+    /// The commit's files, for Find to look through (none while it loads).
+    private var findFiles: [FindFile] {
+        guard model.commitError == nil, let commit = model.renderedCommit, commit.hash == model.selectedCommit
+        else { return [] }
+        return commit.files.filter { !$0.diff.isBinary }.map { FindFile(id: $0.id, diff: $0.diff, layout: mode) }
+    }
+
     var body: some View {
         detail
+            .findContent(model.find, files: findFiles)
             .onChange(of: model.selectedCommit) {
                 collapsed.value = []
                 scrollX.value = 0   // the new commit starts scrolled to the left edge
@@ -179,6 +187,7 @@ struct CommitDetailView: View {
         return VStack(spacing: 0) {
             Divider()
             GeometryReader { viewport in
+                ScrollViewReader { proxy in
                 ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                         CommitMessageView(commit: commit)
@@ -217,37 +226,51 @@ struct CommitDetailView: View {
                 }
                 .id("\(commit.hash)|\(mode.rawValue)|\(wrapLines)") // back to the top on commit/mode/wrap change
                 .background(codeBackground)
+                .onFindReveal(model.find) { match in
+                    guard let file = commit.files.first(where: { $0.id == match.slot.file }) else { return }
+                    collapsed.value.remove(file.id)
+                    // A leading anchor, or the page scrolls sideways; unwrapped lines do scroll
+                    // sideways, as far as the match is along the line.
+                    let sideways = scrollsSideways && file.diff.markdown == nil
+                    let anchor = UnitPoint(x: sideways ? match.fraction(of: maxColumns) : 0, y: 0.3)
+                    DispatchQueue.main.async {
+                        withAnimation { proxy.scrollTo(PageRowID(path: file.id, row: match.slot.row), anchor: anchor) }
+                    }
+                }
+                }
             }
         }
     }
 
     @ViewBuilder
     private func fileContent(_ file: CommitFile, gutter: CGFloat, commit: RenderedCommit) -> some View {
+        let path = file.change.path
         if file.diff.isBinary {
             BinaryPreview(root: model.root, change: file.change,
                           commit: (commit.hash, commit.parents.first), inline: true)
         } else if file.diff.unified.isEmpty {
             note(DiffDetailView.summary(file.diff.notes, change: file.change))
         } else if let markdown = file.diff.markdown {
+            // Rows are numbered per file: their ids name the file too, for scrolling to a row.
             switch mode {
             case .unified:
-                ForEach(markdown.rows) {
-                    MarkdownRowView(model: model, path: file.change.path, row: $0, gutter: gutter)
+                ForEach(markdown.rows.map { PageRow(path: path, row: $0) }) {
+                    MarkdownRowView(model: model, path: path, row: $0.row, gutter: gutter)
                 }
             case .split:
-                ForEach(markdown.split) {
-                    MarkdownSplitRowView(model: model, path: file.change.path, row: $0, gutter: gutter)
+                ForEach(markdown.split.map { PageRow(path: path, row: $0) }) {
+                    MarkdownSplitRowView(model: model, path: path, row: $0.row, gutter: gutter)
                 }
             }
         } else {
             switch mode {
             case .unified:
-                ForEach(file.diff.unified) {
-                    UnifiedRowView(model: model, path: file.change.path, row: $0, gutter: gutter)
+                ForEach(file.diff.unified.map { PageRow(path: path, row: $0) }) {
+                    UnifiedRowView(model: model, path: path, row: $0.row, gutter: gutter)
                 }
             case .split:
-                ForEach(file.diff.split) {
-                    SplitRowView(model: model, path: file.change.path, row: $0, gutter: gutter)
+                ForEach(file.diff.split.map { PageRow(path: path, row: $0) }) {
+                    SplitRowView(model: model, path: path, row: $0.row, gutter: gutter)
                 }
             }
         }
