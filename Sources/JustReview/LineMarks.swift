@@ -42,16 +42,18 @@ struct LineFrame: Equatable {
 
 extension RepoModel {
     /// A range from one line to another (same file, column and side, every line in between
-    /// shown in the diff), or nil when the lines can't form one.
+    /// shown in the diff), or nil when the lines can't form one. A target that is several lines
+    /// already (a block of rendered Markdown) is in the range with all of them.
     func rangeTarget(from anchor: LineTarget?, to target: LineTarget) -> LineTarget? {
         guard let anchor, anchor.path == target.path, anchor.column == target.column,
               anchor.key.isOldSide == target.key.isOldSide, anchor.key.line != target.key.line,
               let texts = shownLineTexts(of: target.path) else { return nil }
         let (first, last) = anchor.key.line < target.key.line ? (anchor, target) : (target, anchor)
-        let range = first.key.line...last.key.line
+        let lastLine = max(last.endLine ?? last.key.line, first.endLine ?? first.key.line)
+        let range = first.key.line...lastLine
         guard range.allSatisfy({ texts.text(line: $0, oldSide: first.key.isOldSide) != nil }) else { return nil }
         return LineTarget(path: target.path, key: first.key, rowID: last.rowID, column: last.column,
-                          endLine: last.key.line)
+                          endLine: lastLine)
     }
 
     /// The marked lines as something to annotate: one line, or a range.

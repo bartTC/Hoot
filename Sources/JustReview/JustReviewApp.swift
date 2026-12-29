@@ -75,7 +75,17 @@ struct AppCommands: Commands {
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(RepoModel.showAllChangesKey) private var showAllChanges = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
+    @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
     @AppStorage("annotationsCollapsed") private var annotationsCollapsed = false
+
+    /// The diff area shows one file, and it is a rendered Markdown file: what is about lines of
+    /// code (wrapping, blame) has nothing to act on.
+    private var rendersMarkdownAlone: Bool {
+        guard let model, model.rendered?.markdown != nil else { return false }
+        let chrome = handle?.showsChrome != false
+        if chrome && model.sidebarTab == .history { return false }
+        return !(chrome && model.showsAllChanges)
+    }
 
     /// Switches the sidebar to a tab (⌃⌘1/2/3); a checkmark shows the current one.
     private func sidebarTabButton(_ tab: SidebarTab, key: KeyEquivalent) -> some View {
@@ -130,10 +140,14 @@ struct AppCommands: Commands {
             Toggle("Show All Changes", isOn: $showAllChanges)
                 .keyboardShortcut("a", modifiers: [.shift, .command])
                 .disabled(handle?.showsChrome == false || model?.sidebarTab != .changes)
+            Toggle("Render Markdown", isOn: $renderMarkdown)
+                .keyboardShortcut("m", modifiers: [.shift, .command])
             Toggle("Wrap Lines", isOn: $wrapLines)
                 .keyboardShortcut("z", modifiers: .option)
+                .disabled(rendersMarkdownAlone)
             Toggle("Show Blame", isOn: $showBlame)
                 .keyboardShortcut("b", modifiers: [.option, .command])
+                .disabled(rendersMarkdownAlone)
             Picker("Context Lines", selection: $contextLines) {
                 ForEach(DiffContext.lineChoices, id: \.self) { Text("\($0) Lines").tag($0) }
                 Divider()

@@ -8,6 +8,16 @@ enum FontPrefs {
     static let diffFamily = "diffFontFamily"
     static let diffSize = "diffFontSize"
 
+    /// The text of rendered Markdown files (code in them is set in the diff font).
+    static let markdownFamily = "markdownFontFamily"
+    static let markdownSize = "markdownFontSize"
+    static let markdownLineHeight = "markdownLineHeight"
+    static let defaultMarkdownSize = 13.0
+    static let defaultMarkdownLineHeight = 1.0
+    /// Code in rendered Markdown, relative to the text around it: a monospaced font looks
+    /// larger than a text font of the same size.
+    static let markdownCodeScale = 0.92
+
     static let lineHeight = "diffLineHeight"
     static let defaultLineHeight = 1.0
 
@@ -32,6 +42,29 @@ enum FontPrefs {
 
     static func diffFont(family: String, size: Double) -> NSFont {
         resolve(family: family, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+
+    /// The font of rendered Markdown text; headings ask for a heavier weight.
+    static func markdownFont(family: String, size: Double, weight: NSFont.Weight = .regular) -> NSFont {
+        guard !family.isEmpty else { return .systemFont(ofSize: size, weight: weight) }
+        // Asked for by weight and normal width. NSFontManager's own weights pick a face of
+        // another width in a family that has several (SF Pro's semibold came out expanded).
+        let traits: [NSFontDescriptor.TraitKey: Any] = [.weight: weight.rawValue, .width: 0.0]
+        let descriptor = NSFontDescriptor(fontAttributes: [.family: family, .traits: traits])
+        guard let font = NSFont(descriptor: descriptor, size: size), font.familyName == family else {
+            return resolve(family: family, size: size) ?? .systemFont(ofSize: size, weight: weight)
+        }
+        // A family without a semibold answers with its regular face (Futura): bold then, so
+        // that a heading stands out from the text.
+        if weight == .semibold, font.fontName == markdownFont(family: family, size: size).fontName {
+            return markdownFont(family: family, size: size, weight: .bold)
+        }
+        return font
+    }
+
+    /// Code in rendered Markdown text of a size: the diff font, a little smaller.
+    static func markdownCodeFont(family: String, textSize: Double) -> NSFont {
+        diffFont(family: family, size: (textSize * markdownCodeScale * 2).rounded() / 2)
     }
 
     private static func resolve(family: String, size: Double) -> NSFont? {

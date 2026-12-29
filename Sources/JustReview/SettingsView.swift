@@ -110,9 +110,15 @@ private struct FontSettings: View {
     @AppStorage(FontPrefs.diffSize) private var diffSize = FontPrefs.defaultDiffSize
     @AppStorage("diffMonospacedOnly") private var monospacedOnly = true
     @AppStorage(FontPrefs.lineHeight) private var lineHeight = FontPrefs.defaultLineHeight
+    @AppStorage(FontPrefs.markdownFamily) private var markdownFamily = ""
+    @AppStorage(FontPrefs.markdownSize) private var markdownSize = FontPrefs.defaultMarkdownSize
+    @AppStorage(FontPrefs.markdownLineHeight) private var markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
 
     var body: some View {
         SettingsPane {
+            markdownFamily = ""
+            markdownSize = FontPrefs.defaultMarkdownSize
+            markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
             listFamily = ""
             listSize = FontPrefs.defaultListSize
             diffFamily = ""
@@ -138,6 +144,23 @@ private struct FontSettings: View {
                 }
                 Text("func greet() -> String { \"hello\" }")
                     .font(Font(FontPrefs.diffFont(family: diffFamily, size: diffSize) as CTFont))
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                FamilyPicker(selection: $markdownFamily, families: FontPrefs.allFamilies, systemLabel: "System")
+                SizeStepper(size: $markdownSize)
+                Stepper(value: $markdownLineHeight, in: 1.0...2.0, step: 0.05) {
+                    Text("Line height: \(markdownLineHeight, format: .number.precision(.fractionLength(2)))×")
+                }
+                Text("Rendered text, set in this font.\nA second line shows the line height.")
+                    .font(Font(FontPrefs.markdownFont(family: markdownFamily, size: markdownSize) as CTFont))
+                    .lineSpacing((markdownLineHeight - 1) * markdownSize)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Markdown")
+            } footer: {
+                Text("The text of rendered Markdown files. Code in them is set in the diff font.")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }

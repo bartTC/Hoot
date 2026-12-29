@@ -172,6 +172,10 @@ struct RenderedDiff {
     let notes: [String]
     /// Raw text of every line in the diff, used to anchor annotations to content.
     let lineTexts: [LineKey: String]
+    /// The file rendered as Markdown, when it is shown that way (see `MarkdownRenderer`).
+    var markdown: MarkdownDocument? = nil
+    /// Rendered Markdown was asked for (it may still be shown as source: too large, no content).
+    var markdownRequested = false
 }
 
 enum DiffStyle {
@@ -350,7 +354,7 @@ enum DiffRenderer {
     }
 
     /// Common prefix/suffix trim: returns the differing character range in each line.
-    private static func changedRanges(_ a: String, _ b: String) -> (Range<Int>?, Range<Int>?) {
+    static func changedRanges(_ a: String, _ b: String) -> (Range<Int>?, Range<Int>?) {
         let ac = Array(a), bc = Array(b)
         var p = 0
         while p < ac.count, p < bc.count, ac[p] == bc[p] { p += 1 }
@@ -363,9 +367,9 @@ enum DiffRenderer {
 
     /// Builds a display line: tabs expanded to tab stops, syntax colors, and the changed-span
     /// background. `highlight` and token ranges are Character offsets in the raw (unexpanded) line.
-    fileprivate static func attributed(_ line: DiffLine, highlight: Range<Int>?, color: Color,
-                                       tokens: [TokenRun], styler: ThemeStyler?, tabWidth: Int,
-                                       highlightBackground: NSColor? = nil) -> AttributedString {
+    static func attributed(_ line: DiffLine, highlight: Range<Int>?, color: Color,
+                           tokens: [TokenRun], styler: ThemeStyler?, tabWidth: Int,
+                           highlightBackground: NSColor? = nil) -> AttributedString {
         // Expand tabs, remembering where each raw character lands.
         var text = ""
         var columns: [Int] = []

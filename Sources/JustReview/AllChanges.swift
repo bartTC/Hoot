@@ -27,6 +27,7 @@ struct AllChangesView: View {
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
+    @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -60,6 +61,10 @@ struct AllChangesView: View {
             .onChange(of: colorScheme) { model.reloadDiff() }
             .onChange(of: contextLines) { model.reloadDiff() }
             .onChange(of: showBlame) { model.loadBlame() }
+            .onChange(of: renderMarkdown) {
+                model.mark = nil // the marked rows are other rows in the other view
+                model.reloadDiff()
+            }
     }
 
     @ViewBuilder
@@ -119,6 +124,8 @@ struct AllChangesView: View {
                         .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
                                        column: column, theme: theme, lineMode: lineMode)
                         .environment(\.diffBlameWidth, blameWidth)
+                        .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
+                            in: viewport.size.width, gutter: gutter, layout: mode, blame: blameWidth))
                         .frame(width: scrollsSideways ? max(viewport.size.width, contentWidth) : nil,
                                alignment: .topLeading)
                     }
@@ -186,6 +193,17 @@ struct AllChangesView: View {
             BinaryPreview(root: model.root, change: file.change, inline: true)
         } else if file.diff.unified.isEmpty {
             note(DiffDetailView.summary(file.diff.notes, change: file.change))
+        } else if let markdown = file.diff.markdown {
+            switch mode {
+            case .unified:
+                ForEach(markdown.rows.map { PageRow(path: path, row: $0) }) {
+                    MarkdownRowView(model: model, path: path, row: $0.row, gutter: gutter)
+                }
+            case .split:
+                ForEach(markdown.split.map { PageRow(path: path, row: $0) }) {
+                    MarkdownSplitRowView(model: model, path: path, row: $0.row, gutter: gutter)
+                }
+            }
         } else {
             switch mode {
             case .unified:
@@ -240,9 +258,14 @@ struct AllChangesView: View {
             scroll(proxy, to: file.id, anchor: .topLeading)
             return
         }
-        let row: Int? = switch mode {
-        case .unified: file.diff.unified.first { $0.key == key }?.id
-        case .split: file.diff.split.first { $0.left?.key == key || $0.right?.key == key }?.id
+        let row: Int?
+        if let markdown = file.diff.markdown {
+            row = markdown.rowID(showing: key, layout: mode)
+        } else {
+            row = switch mode {
+            case .unified: file.diff.unified.first { $0.key == key }?.id
+            case .split: file.diff.split.first { $0.left?.key == key || $0.right?.key == key }?.id
+            }
         }
         guard let row else { return }
         collapsed.value.remove(file.id)

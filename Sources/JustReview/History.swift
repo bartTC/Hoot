@@ -115,6 +115,7 @@ struct CommitDetailView: View {
     @AppStorage("syntaxHighlighting") private var syntaxHighlighting = true
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
+    @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -141,6 +142,7 @@ struct CommitDetailView: View {
             .onChange(of: darkTheme) { model.reloadDiff() }
             .onChange(of: colorScheme) { model.reloadDiff() }
             .onChange(of: contextLines) { model.reloadDiff() }
+            .onChange(of: renderMarkdown) { model.reloadDiff() }
     }
 
     @ViewBuilder
@@ -201,6 +203,8 @@ struct CommitDetailView: View {
                     .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
                                    column: column, theme: theme, lineMode: lineMode)
                     .environment(\.diffAnnotatable, false)
+                    .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
+                        in: viewport.size.width, gutter: gutter, layout: mode, blame: nil))
                     .frame(width: scrollsSideways ? max(viewport.size.width, contentWidth) : nil,
                            alignment: .topLeading)
                 }
@@ -224,6 +228,17 @@ struct CommitDetailView: View {
                           commit: (commit.hash, commit.parents.first), inline: true)
         } else if file.diff.unified.isEmpty {
             note(DiffDetailView.summary(file.diff.notes, change: file.change))
+        } else if let markdown = file.diff.markdown {
+            switch mode {
+            case .unified:
+                ForEach(markdown.rows) {
+                    MarkdownRowView(model: model, path: file.change.path, row: $0, gutter: gutter)
+                }
+            case .split:
+                ForEach(markdown.split) {
+                    MarkdownSplitRowView(model: model, path: file.change.path, row: $0, gutter: gutter)
+                }
+            }
         } else {
             switch mode {
             case .unified:

@@ -9,6 +9,14 @@ struct ContentView: View {
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(RepoModel.showAllChangesKey) private var showAllChanges = false
+    @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
+
+    /// The diff area shows one file, and it is a rendered Markdown file: what is about lines of
+    /// code (wrapping, blame) has nothing to act on.
+    private var rendersMarkdownAlone: Bool {
+        guard !(showsChrome && model.sidebarTab == .history), !allChangesShown else { return false }
+        return model.rendered?.markdown != nil
+    }
 
     /// Every changed file on one page instead of the selected one is asked for: only on the
     /// Changes tab. (A change too large for one page is still shown file by file.)
@@ -62,18 +70,25 @@ struct ContentView: View {
                     .disabled(model.sidebarTab != .changes)
                 }
 
+                Toggle(isOn: $renderMarkdown) {
+                    Label("Render Markdown", systemImage: "doc.richtext")
+                }
+                .toggleStyle(.button)
+                .help("Show Markdown files rendered instead of as source (⇧⌘M)")
+
                 Toggle(isOn: $wrapLines) {
                     Label("Wrap Lines", systemImage: "arrow.turn.down.left")
                 }
                 .toggleStyle(.button)
                 .help("Wrap long lines (⌥Z)")
+                .disabled(rendersMarkdownAlone)
 
                 Toggle(isOn: $showBlame) {
                     Label("Show Blame", systemImage: "person.text.rectangle")
                 }
                 .toggleStyle(.button)
                 .help("Show who last changed each line (⌥⌘B)")
-                .disabled(showsChrome && model.sidebarTab == .history)
+                .disabled(showsChrome && model.sidebarTab == .history || rendersMarkdownAlone)
 
                 Button { Task { await model.refresh() } } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
@@ -331,6 +346,7 @@ struct DiffDetailView: View {
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
+    @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -356,6 +372,10 @@ struct DiffDetailView: View {
             .onChange(of: colorScheme) { model.reloadDiff() }
             .onChange(of: showBlame) { model.loadBlame() }
             .onChange(of: contextLines) { model.reloadDiff() }
+            .onChange(of: renderMarkdown) {
+                model.mark = nil // the marked rows are other rows in the other view
+                model.reloadDiff()
+            }
     }
 
     @ViewBuilder
@@ -451,16 +471,19 @@ struct DiffDetailView: View {
             let digits = max(String(diff.maxLineNumber).count, 2)
             let gutter = CGFloat(digits) * FontPrefs.digitWidth(nsFont) + 12
             let font = Font(nsFont as CTFont)
+            // A Markdown file shown rendered: its blocks instead of its lines.
+            let markdown = diff.markdown
             // A file without a diff (Show All Files) has one line-number column and no sides.
             let layout: DiffMode = change.isUnchanged ? .unified : mode
 
             // Without wrapping: stacked content is as wide as the longest line and scrolls sideways;
             // side-by-side keeps both halves on screen and cuts long lines off with "…".
-            let lineMode: DiffLineMode = wrapLines ? .wrap : (layout == .split ? .truncate : .scroll)
+            // (Rendered Markdown always wraps.)
+            let lineMode: DiffLineMode = wrapLines || markdown != nil ? .wrap : (layout == .split ? .truncate : .scroll)
             let codeWidth = CGFloat(diff.maxColumns) * FontPrefs.digitWidth(nsFont) + 16
             let column = FontPrefs.digitWidth(nsFont)
             // Blame column: only for files that exist at HEAD (it stays empty until blame loads).
-            let blameWidth: CGFloat? = showBlame && change.hasBase ? (size * 15).rounded() : nil
+            let blameWidth: CGFloat? = showBlame && change.hasBase && markdown == nil ? (size * 15).rounded() : nil
             let blame = model.blameRows.flatMap { $0.changeID == change.id ? $0 : nil }
             let contentWidth = (blameWidth ?? 0) + gutter * (change.isUnchanged ? 1 : 2) + 16 + column + codeWidth
 
@@ -468,21 +491,34 @@ struct DiffDetailView: View {
             ScrollViewReader { proxy in
                 ScrollView(lineMode == .scroll ? [.vertical, .horizontal] : .vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        if !diff.notes.isEmpty {
+                        if !diff.notes.isEmpty, markdown == nil {
                             Text(diff.notes.joined(separator: "\n"))
                                 .foregroundStyle(.secondary)
                                 .padding(8)
                         }
-                        switch layout {
-                        case .unified:
-                            ForEach(diff.unified) {
-                                UnifiedRowView(model: model, path: change.path, row: $0, gutter: gutter,
-                                               singleNumber: change.isUnchanged, blame: blame?.unified[$0.id])
+                        if let markdown {
+                            switch layout {
+                            case .unified:
+                                ForEach(markdown.rows) {
+                                    MarkdownRowView(model: model, path: change.path, row: $0, gutter: gutter)
+                                }
+                            case .split:
+                                ForEach(markdown.split) {
+                                    MarkdownSplitRowView(model: model, path: change.path, row: $0, gutter: gutter)
+                                }
                             }
-                        case .split:
-                            ForEach(diff.split) {
-                                SplitRowView(model: model, path: change.path, row: $0, gutter: gutter,
-                                             blame: blame?.split[$0.id])
+                        } else {
+                            switch layout {
+                            case .unified:
+                                ForEach(diff.unified) {
+                                    UnifiedRowView(model: model, path: change.path, row: $0, gutter: gutter,
+                                                   singleNumber: change.isUnchanged, blame: blame?.unified[$0.id])
+                                }
+                            case .split:
+                                ForEach(diff.split) {
+                                    SplitRowView(model: model, path: change.path, row: $0, gutter: gutter,
+                                                 blame: blame?.split[$0.id])
+                                }
                             }
                         }
                     }
@@ -491,6 +527,8 @@ struct DiffDetailView: View {
                                    theme: theme, lineMode: lineMode)
                     .environment(\.diffBlameWidth, blameWidth)
                     .environment(\.diffBlameOpensCommit, showsFileList)
+                    .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
+                        in: viewport.size.width, gutter: gutter, layout: layout, blame: nil))
                     .frame(width: lineMode == .scroll ? max(viewport.size.width, contentWidth) : nil,
                            alignment: .topLeading)
                 }
@@ -504,7 +542,8 @@ struct DiffDetailView: View {
                             .frame(width: 0, height: 0)
                     }
                 }
-                .id("\(change.id)|\(layout.rawValue)|\(wrapLines)") // reset scroll on file/mode/wrap change
+                // Reset scroll on file/mode/wrap change, and between rendered Markdown and source.
+                .id("\(change.id)|\(layout.rawValue)|\(wrapLines)|\(markdown != nil)")
                 .background(codeBackground)
                 .onAppear {
                     scrollIfRequested(proxy, diff: diff, path: change.path, layout: layout)
@@ -525,6 +564,7 @@ struct DiffDetailView: View {
 
     /// Rows where a run of changed lines starts, in the current layout.
     static func changeStarts(_ diff: RenderedDiff, layout: DiffMode) -> [Int] {
+        if let markdown = diff.markdown { return markdown.changeStarts(layout: layout) }
         var starts: [Int] = []
         var inChange = false
         switch layout {
@@ -599,9 +639,14 @@ struct DiffDetailView: View {
     private func scrollIfRequested(_ proxy: ScrollViewProxy, diff: RenderedDiff, path: String, layout: DiffMode) {
         guard let req = model.scrollRequest, req.path == path else { return }
         guard req.key != nil else { model.scrollRequest = nil; return }   // file note: no line
-        let rowID: Int? = switch layout {
-        case .unified: diff.unified.first { $0.key == req.key }?.id
-        case .split: diff.split.first { $0.left?.key == req.key || $0.right?.key == req.key }?.id
+        let rowID: Int?
+        if let markdown = diff.markdown, let key = req.key {
+            rowID = markdown.rowID(showing: key, layout: layout)
+        } else {
+            rowID = switch layout {
+            case .unified: diff.unified.first { $0.key == req.key }?.id
+            case .split: diff.split.first { $0.left?.key == req.key || $0.right?.key == req.key }?.id
+            }
         }
         model.scrollRequest = nil
         guard let rowID else { return }
@@ -616,7 +661,7 @@ struct DiffDetailView: View {
 
 /// Where the widest line number starts in its column, which is the digits plus 12 wide with the
 /// numbers right-aligned 4 in from its right edge: the note editor lines up with it.
-private let lineNumberInset: CGFloat = 12
+let lineNumberInset: CGFloat = 12
 
 /// The break between two sections of a diff: a gap, then a band with "⋯" under the line
 /// numbers and the enclosing function lined up with the code.
@@ -812,7 +857,7 @@ extension EnvironmentValues {
 
 /// A changed line's background: stronger tint behind the line numbers and marker, lighter
 /// behind the code.
-private struct GutterBackground: View {
+struct GutterBackground: View {
     let kind: RowKind
     let width: CGFloat
 
@@ -824,7 +869,7 @@ private struct GutterBackground: View {
     }
 }
 
-private struct LineNumber: View {
+struct LineNumber: View {
     let number: Int?
     let width: CGFloat
     /// Overrides the theme's line-number color (on a changed line's tinted gutter).
@@ -840,7 +885,7 @@ private struct LineNumber: View {
 
 /// Click marks a line, dragging marks several, double-click (or right-click → Annotate) opens
 /// the annotation editor for the marked lines.
-private struct AnnotatableLine: ViewModifier {
+struct AnnotatableLine: ViewModifier {
     @ObservedObject var model: RepoModel
     let target: LineTarget
     let text: AttributedString
@@ -917,7 +962,7 @@ private struct BlameRunHighlight: ViewModifier {
 }
 
 /// Orange bar at the left edge of a line that belongs to a range note.
-private struct RangeMarker: View {
+struct RangeMarker: View {
     let visible: Bool
     var body: some View {
         if visible { Rectangle().fill(Color.orange).frame(width: 3) }
@@ -938,7 +983,7 @@ extension View {
     /// Places a line's notes (or the note editor) next to the blame column, continuing the
     /// column alongside them so it isn't interrupted.
     @ViewBuilder
-    fileprivate func besideBlameColumn(_ width: CGFloat?) -> some View {
+    func besideBlameColumn(_ width: CGFloat?) -> some View {
         if let width {
             padding(.leading, width)
                 .background(alignment: .leading) { BlameColumnGround().frame(width: width) }

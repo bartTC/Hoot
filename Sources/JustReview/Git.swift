@@ -267,6 +267,16 @@ extension Git {
                              files: files)
     }
 
+    /// One file's patch in a commit, as in `commitDetails` but with a context of its own.
+    static func commitPatch(of change: FileChange, in hash: String, root: URL, context: Int) -> String? {
+        var args = ["show", "--format=", "--diff-merges=first-parent", "-M", "--no-color", "--no-ext-diff",
+                    "-p", contextArgument(context), hash, "--"]
+        if let old = change.oldPath { args.append(old) }
+        args.append(change.path)
+        guard let r = try? run(args, in: root), r.status == 0 else { return nil }
+        return splitPatch(r.text).first
+    }
+
     /// A file's content at a revision, or nil if it doesn't exist there.
     static func show(_ path: String, at rev: String, in root: URL) -> String? {
         guard let r = try? run(["show", "\(rev):\(path)"], in: root), r.status == 0 else { return nil }

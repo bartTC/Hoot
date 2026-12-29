@@ -15,6 +15,12 @@ macOS 15 or later on Apple Silicon.
   just the changed parts or the whole file.
 - **All changes on one page:** Show All Changes (⇧⌘A) lists every file's changes one after
   another, for an overview of a small change that touches several files.
+- **Rendered Markdown:** Markdown files are shown rendered, with headings, lists, tables, code
+  blocks and pictures, or as source (⇧⌘M switches). In a changed file the changed blocks are
+  tinted green, each with its old version in red above it, or to the left of it side by side.
+  Blocks are annotated like lines: the
+  annotation is on the block's source lines (`README.md:3-5`). The text has its own font, size
+  and line height in Settings → Fonts.
 - **Annotations for your LLM:** double-click any line, or a file's name, to add an annotation —
   or click a line and just start typing. It's written right under the line; Return or a
   click anywhere else saves it, Esc cancels.
@@ -74,6 +80,7 @@ Choose **JustReview → Install Command Line Tool…** to get the `jrev` command
 | ⌥⌘→ / ⌥⌘← | Next / previous file |
 | ⌘1 / ⌘2 | Stacked / side by side |
 | ⇧⌘A | Show all changes on one page |
+| ⇧⌘M | Render Markdown files, or show their source |
 | ⌥Z | Wrap lines |
 | ⌥⌘B | Show blame |
 | ⌃⌘1 / ⌃⌘2 / ⌃⌘3 | Changes / all files / history |
