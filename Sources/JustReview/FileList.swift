@@ -207,6 +207,8 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
         outline.dataSource = self
         outline.delegate = self
         outline.commandClicked = { [weak self] path in self?.openInNewWindow(path) }
+        outline.target = self
+        outline.doubleAction = #selector(openClickedFile)
         let menu = NSMenu()
         menu.delegate = self
         outline.menu = menu
@@ -403,6 +405,18 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
         syncSelection()
     }
 
+    /// A double-click on a file opens it in its default app, like in Finder. (Its first click
+    /// has shown the file's diff. Folders fold on every click, see `FileOutlineView`.)
+    @objc private func openClickedFile() {
+        guard let item = outline.item(atRow: outline.clickedRow) as? FileOutlineItem, !item.isFolder,
+              let root else { return }
+        guard FileActions.exists(item.path, in: root) else {
+            NSSound.beep() // a deleted file: nothing to open
+            return
+        }
+        FileActions.openInDefaultApp(item.path, in: root)
+    }
+
     // MARK: Context menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -444,7 +458,8 @@ private final class ActionMenuItem: NSMenuItem {
 }
 
 /// The outline view of a file list: a click anywhere on a folder folds or unfolds it, ⌘-click
-/// opens a file in a window of its own, and ↑/↓ step from file to file, past the folders.
+/// opens a file in a window of its own, and ↑/↓ step from file to file, past the folders. (A
+/// double-click on a file is the pane's `doubleAction`.)
 fileprivate final class FileOutlineView: NSOutlineView {
     var commandClicked: (String) -> Void = { _ in }
 

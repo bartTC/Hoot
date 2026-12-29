@@ -98,7 +98,7 @@ Choose **JustReview → Install Command Line Tool…** to get the `jrev` command
 | ⌘R | Clear annotations |
 | ⌘N | New window without a repository |
 | ⌘O | Open a repository |
-| ⌥⌘O | Open the file in its default app |
+| ⌥⌘O, or double-click in the file list | Open the file in its default app |
 
 ## License
 

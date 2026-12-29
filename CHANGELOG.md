@@ -14,6 +14,8 @@ All notable changes to JustReview. The format follows
   next match, ⇧Return or ⇧⌘G to the previous one; after the last one comes the first one
   again. Upper and lower case are the same. Side by side, an unchanged line counts once. Esc
   or Done closes the bar.
+- A double-click on a file in the Changes or the Files list opens it in its default app, like
+  File → Open File in Default App (⌥⌘O).
 
 ## [1.6.0] - 2026-12-29
 
