@@ -6,7 +6,17 @@ of your choice.
 **[Download the latest release](https://github.com/bartTC/JustReview/releases/latest)** for
 macOS 15 or later on Apple Silicon.
 
-![JustReview in dark mode, a diff with an annotation and the annotation editor open under a line](docs/screenshot-dark-editor.png)
+![JustReview, a diff with an annotation and the annotation editor open under a line](docs/screenshot-editor.png)
+
+<table>
+  <tr>
+    <td align="center"><a href="docs/screenshot-code-stacked.png"><img src="docs/screenshot-code-stacked.png" width="130" alt="The changes of a Python test file, stacked, with an annotation under a line"></a><br><sub>Code, stacked</sub></td>
+    <td align="center"><a href="docs/screenshot-code-split.png"><img src="docs/screenshot-code-split.png" width="130" alt="The same changes side by side"></a><br><sub>Code, side by side</sub></td>
+    <td align="center"><a href="docs/screenshot-markdown-stacked.png"><img src="docs/screenshot-markdown-stacked.png" width="130" alt="A changed Markdown file, rendered: the old text in red above the new text in green, unchanged text folded away"></a><br><sub>Markdown, stacked</sub></td>
+    <td align="center"><a href="docs/screenshot-markdown-split.png"><img src="docs/screenshot-markdown-split.png" width="130" alt="The same Markdown changes side by side, the old version on the left"></a><br><sub>Markdown, side by side</sub></td>
+    <td align="center"><a href="docs/screenshot-markdown-preview.png"><img src="docs/screenshot-markdown-preview.png" width="130" alt="An unchanged Markdown file, rendered whole, with a table, a code block and a list"></a><br><sub>Markdown preview</sub></td>
+  </tr>
+</table>
 
 ## Features
 
