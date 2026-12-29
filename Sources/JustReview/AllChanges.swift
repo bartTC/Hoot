@@ -146,6 +146,9 @@ struct AllChangesView: View {
                     .onChange(of: model.scrollRequest) { scrollIfRequested(proxy, files: files) }
                     .onChange(of: model.selection) { showSelectedFile(proxy, files: files) }
                     .onChange(of: model.changeJump) { jump(proxy, files: files) }
+                    .onChange(of: model.unfoldedMarkdown) {
+                        model.keepRowInPlace { proxy.scrollTo(PageRowID(path: $0.path, row: $0.row), anchor: $0.anchor) }
+                    }
                     .onFindReveal(model.find) { match in
                         guard let file = files.first(where: { $0.id == match.slot.file }) else { return }
                         collapsed.value.remove(file.id)

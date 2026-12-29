@@ -17,7 +17,8 @@ All notable changes to JustReview. The format follows
 - Rendered Markdown folds unchanged text away. In a changed file, the changed blocks are
   shown with a few unchanged blocks around them, and a row stands for the text in between:
   it says how many lines that is and which section comes after it ("148 unchanged lines ·
-  Installation"). A click on the row unfolds the text. View → Context Lines sets how many
+  Installation"). A click on the row unfolds the text, a ⇧-click all folded text of the
+  file. View → Context Lines sets how many
   blocks stay around each change; Whole File shows the whole document, as before. A block
   with an annotation is never folded away, and Find (⌘F) looks through folded text too and
   unfolds the text of the match it goes to.

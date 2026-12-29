@@ -229,6 +229,9 @@ struct CommitDetailView: View {
                 }
                 .id("\(commit.hash)|\(mode.rawValue)|\(wrapLines)") // back to the top on commit/mode/wrap change
                 .background(codeBackground)
+                .onChange(of: model.unfoldedMarkdown) {
+                    model.keepRowInPlace { proxy.scrollTo(PageRowID(path: $0.path, row: $0.row), anchor: $0.anchor) }
+                }
                 .onFindReveal(model.find) { match in
                     guard let file = commit.files.first(where: { $0.id == match.slot.file }) else { return }
                     collapsed.value.remove(file.id)

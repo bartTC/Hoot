@@ -22,7 +22,7 @@ macOS 15 or later on Apple Silicon.
   lists, tables, code blocks and pictures, or as source (⇧⌘M switches). In a changed file the
   changed blocks are tinted green, each with its old version in red above it, or to the left
   of it side by side. Unchanged text far from every change is folded away, so a small change
-  in a long document is found at once; a click on the row that stands for it unfolds it, and
+  in a long document is found at once; a click on the row that stands for it unfolds it (⇧-click: all of the file's), and
   View → Context Lines sets how much stays around a change (Whole File: the whole document).
   Blocks are annotated like lines: the annotation is on the block's source
   lines (`README.md:3-5`). The text has its own font, size and line height in

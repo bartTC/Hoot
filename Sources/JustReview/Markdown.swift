@@ -61,6 +61,9 @@ struct MarkdownFold: Equatable {
     /// Tells the fold from the file's other ones: its first line, which stays the same when the
     /// file changes further down.
     var key: Int { lines.lowerBound }
+
+    /// Among the unfolded keys of a file: all of its folds are unfolded (no fold has this key).
+    static let allKey = 0
 }
 
 /// A row of a rendered Markdown file as the diff area shows it: a block, or a fold.
@@ -113,7 +116,8 @@ extension MarkdownDocument {
         shown: (Row) -> (block: MarkdownRow?, unchanged: Bool)
     ) -> [MarkdownItem<Row>] where Row.ID == Int {
         // A file without changes (or all new, or deleted) is read as a whole.
-        guard hasChanges, context != DiffContext.wholeFile else { return rows.map { .row($0) } }
+        guard hasChanges, context != DiffContext.wholeFile, !unfolded.contains(MarkdownFold.allKey)
+        else { return rows.map { .row($0) } }
         let context = max(context, 0)
         let blocks = rows.map { shown($0).block }
 

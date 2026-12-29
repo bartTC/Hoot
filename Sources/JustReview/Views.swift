@@ -571,6 +571,9 @@ struct DiffDetailView: View {
                 .onChange(of: model.changeJump) {
                     jump(proxy, diff: diff, change: change, layout: layout)
                 }
+                .onChange(of: model.unfoldedMarkdown) {
+                    model.keepRowInPlace { proxy.scrollTo($0.row, anchor: $0.anchor) }
+                }
                 .onFindReveal(model.find) { match in
                     guard match.slot.file == change.path else { return }
                     // A match in folded-away text of a rendered Markdown file: unfold it.

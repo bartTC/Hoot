@@ -92,6 +92,8 @@ final class RepoModel: ObservableObject {
     /// Folded-away text of rendered Markdown files that a click has unfolded: the folds'
     /// keys (see `MarkdownFold`), by file (a commit's file by commit and path).
     @Published var unfoldedMarkdown: [String: Set<Int>] = [:]
+    /// The row a diff view scrolls to once `unfoldedMarkdown` has changed (see `unfoldAll`).
+    var rowToKeep: MarkdownRowPlace?
     /// Frames of the line rows currently on screen, for finding the line under a drag.
     var lineFrames: [LineSlot: LineFrame] = [:]
     /// Mouse-down on a line: where a drag started, and when (for double-click detection).

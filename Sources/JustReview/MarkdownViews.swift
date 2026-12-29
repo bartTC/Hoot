@@ -75,6 +75,25 @@ extension RepoModel {
         unfoldedMarkdown[Self.foldsKey(path, commit), default: []].insert(fold.key)
     }
 
+    /// Unfolds every fold of a file (⇧-click on one of them). The folds above unfold too, so
+    /// the diff view scrolls the fold's first row to where the fold stood.
+    ///
+    /// - Parameter height: how far down the scroll view the fold stands (0...1).
+    func unfoldAll(from fold: MarkdownFold, at height: CGFloat, path: String, commit: String? = nil) {
+        rowToKeep = MarkdownRowPlace(path: path, row: fold.rows.lowerBound,
+                                     anchor: UnitPoint(x: 0, y: min(max(height, 0), 1)))
+        unfoldedMarkdown[Self.foldsKey(path, commit), default: []].insert(MarkdownFold.allKey)
+    }
+
+    /// On a diff view's scroll view: after a file's folds were all unfolded, the row that
+    /// stays in place is scrolled to (see `unfoldAll`).
+    func keepRowInPlace(_ scroll: @escaping (MarkdownRowPlace) -> Void) {
+        guard let place = rowToKeep else { return }
+        rowToKeep = nil
+        // Once the rows are there.
+        DispatchQueue.main.async { scroll(place) }
+    }
+
     /// Unfolds the fold a row is in, if it is in one (Find goes to a match there).
     func unfoldMarkdown(row: Int, of document: MarkdownDocument, path: String, layout: DiffMode,
                         context: Int, commit: String? = nil) {
@@ -85,11 +104,22 @@ extension RepoModel {
     }
 }
 
+/// A row of a file and where it is to stand in the scroll view.
+struct MarkdownRowPlace {
+    let path: String
+    let row: Int
+    let anchor: UnitPoint
+}
+
 /// The row that stands for folded-away text (see `MarkdownFold`): how many lines it is, and
-/// the heading the text after it stands under. A click unfolds the text.
+/// the heading the text after it stands under. A click unfolds the text, a ⇧-click all folded
+/// text of the file.
 struct MarkdownFoldView: View {
     @ObservedObject var model: RepoModel
     @Environment(\.diffBlameWidth) private var blameWidth
+    /// How far down the scroll view the row is (0: at its top, 1: at its bottom). Not state:
+    /// it changes with every scroll, and nothing is drawn from it.
+    @StateObject private var place = Unpublished<CGFloat>(0)
     @AppStorage(FontPrefs.markdownFamily) private var family = ""
     @AppStorage(FontPrefs.markdownSize) private var textSize = FontPrefs.defaultMarkdownSize
     let path: String
@@ -106,7 +136,11 @@ struct MarkdownFoldView: View {
 
     var body: some View {
         Button {
-            withAnimation(.easeOut(duration: 0.2)) { model.unfold(fold, path: path, commit: commit) }
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+                model.unfoldAll(from: fold, at: place.value, path: path, commit: commit)
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) { model.unfold(fold, path: path, commit: commit) }
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.up.chevron.down")
@@ -128,9 +162,19 @@ struct MarkdownFoldView: View {
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
         .pointerStyle(.link)
-        .help("Show the unchanged text")
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            guard let viewport = proxy.bounds(of: .scrollView), viewport.height > 0 else { return 0 }
+            return proxy.frame(in: .scrollView).midY / viewport.height
+        } action: { place.value = $0 }
+        .help("Show the unchanged text (⇧-click: all of the file's)")
         .accessibilityLabel("Show \(fold.lines.count) unchanged lines")
     }
+}
+
+/// A value a view keeps without being drawn again when it changes.
+private final class Unpublished<T>: ObservableObject {
+    var value: T
+    init(_ value: T) { self.value = value }
 }
 
 // MARK: - Rows
