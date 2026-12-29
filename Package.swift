@@ -10,7 +10,9 @@ func vendoredGrammar(_ name: String) -> Target {
         exclude: ["LICENSE"],
         sources: ["src/parser.c", "src/scanner.c"],
         publicHeadersPath: "include",
-        cSettings: [.headerSearchPath("src")]
+        // The scanners are upstream's code, kept as it is: their size_t-to-uint32_t warnings
+        // (lengths of indent and delimiter stacks) are not ours to fix.
+        cSettings: [.headerSearchPath("src"), .unsafeFlags(["-Wno-shorten-64-to-32"])]
     )
 }
 
