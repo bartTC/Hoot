@@ -4,7 +4,7 @@ All notable changes to JustReview. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.6.0] - 2026-12-29
 
 ### Added
 
@@ -185,7 +185,8 @@ The first release.
 - Settings for fonts, line height, tab width, themes and app appearance.
 - Signed with a Developer ID and notarized by Apple.
 
-[Unreleased]: https://github.com/bartTC/JustReview/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/bartTC/JustReview/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/bartTC/JustReview/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/bartTC/JustReview/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/bartTC/JustReview/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/bartTC/JustReview/compare/v1.2.0...v1.3.0
