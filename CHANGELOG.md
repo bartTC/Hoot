@@ -4,7 +4,7 @@ All notable changes to JustReview. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.7.0] - 2026-12-29
 
 ### Added
 
@@ -18,10 +18,9 @@ All notable changes to JustReview. The format follows
   shown with a few unchanged blocks around them, and a row stands for the text in between:
   it says how many lines that is and which section comes after it ("148 unchanged lines ·
   Installation"). A click on the row unfolds the text, a ⇧-click all folded text of the
-  file. View → Context Lines sets how many
-  blocks stay around each change; Whole File shows the whole document, as before. A block
-  with an annotation is never folded away, and Find (⌘F) looks through folded text too and
-  unfolds the text of the match it goes to.
+  file. View → Context Lines sets how many blocks stay around each change; Whole File shows
+  the whole document, as before. A block with an annotation is never folded away, and Find
+  (⌘F) looks through folded text too and unfolds the text of the match it goes to.
 - A double-click on a file in the Changes or the Files list opens it in its default app, like
   File → Open File in Default App (⌥⌘O).
 - Stash Changes… and Revert Changes… in the file list's context menu, for the file clicked or
@@ -217,7 +216,8 @@ The first release.
 - Settings for fonts, line height, tab width, themes and app appearance.
 - Signed with a Developer ID and notarized by Apple.
 
-[Unreleased]: https://github.com/bartTC/JustReview/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/bartTC/JustReview/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/bartTC/JustReview/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/bartTC/JustReview/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/bartTC/JustReview/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/bartTC/JustReview/compare/v1.3.0...v1.4.0
