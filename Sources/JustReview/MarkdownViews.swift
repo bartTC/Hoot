@@ -334,7 +334,7 @@ private struct MarkdownCell: View {
                 .font(.system(size: textSize * 0.95))
                 .foregroundStyle(done ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
                 .accessibilityLabel(done ? "Done" : "Open")
-        case nil:
+        case .definition, nil:
             Text(" ").font(font(.body))
         }
     }
@@ -345,7 +345,7 @@ private struct MarkdownCell: View {
         case .heading(1): (textSize * 1.6).rounded()
         case .heading(2): (textSize * 1.35).rounded()
         case .heading(3): (textSize * 1.15).rounded()
-        case .body, .heading: textSize
+        case .body, .term, .heading: textSize
         }
     }
 
@@ -353,7 +353,7 @@ private struct MarkdownCell: View {
         let weight: NSFont.Weight = switch style {
         case .body: .regular
         case .heading(1), .heading(2): .bold
-        case .heading: .semibold
+        case .heading, .term: .semibold
         }
         return Font(FontPrefs.markdownFont(family: family, size: size(style), weight: weight) as CTFont)
     }
@@ -372,6 +372,7 @@ private struct MarkdownCell: View {
     private func spaceAbove(_ style: MarkdownRow.TextStyle) -> CGFloat {
         switch style {
         case .body: row.listDepth > 0 ? 2 : 5
+        case .term: row.listDepth > 0 ? 4 : 8
         case .heading(1), .heading(2): 14
         case .heading: 10
         }

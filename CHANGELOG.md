@@ -8,15 +8,17 @@ All notable changes to JustReview. The format follows
 
 ### Added
 
-- Markdown files are shown rendered instead of as source: headings, lists, task lists, tables,
-  code blocks, quotes, and pictures from the repository. In a changed file the changed blocks
-  are tinted green, each with its old version in red above it (side by side: to the left of
-  it) and the part that changed highlighted. A block is annotated like a line (double-click, or click and type; drag to mark
-  several), and the annotation is on the block's source lines (`README.md:3-5`), so it is the
-  same annotation in the source. View → Render Markdown (⇧⌘M) or the toolbar button switches
-  between rendered and source wherever a Markdown file is shown: alone, on the page of all
-  changes and in a commit. A rendered file is always the whole file. Settings → Fonts has the font, size and line height of the rendered text (headings
-  are a multiple of the size); code is set in the diff font.
+- Markdown files are shown rendered instead of as source: headings, lists, task lists,
+  definition lists (a term, then lines starting with ": "), tables, code blocks, quotes, and
+  pictures from the repository. In a changed file the changed blocks are tinted green, each
+  with its old version in red above it (side by side: to the left of it) and the part that
+  changed highlighted. A block is annotated like a line (double-click, or click and type;
+  drag to mark several), and the annotation is on the block's source lines
+  (`README.md:3-5`), so it is the same annotation in the source. View → Render Markdown
+  (⇧⌘M) or the toolbar button switches between rendered and source wherever a Markdown file
+  is shown: alone, on the page of all changes and in a commit. A rendered file is always the
+  whole file. Settings → Fonts has the font, size and line height of the rendered text
+  (headings are a multiple of the size); code is set in the diff font.
 - Column guide: a vertical hairline in the diff after 80 characters. Settings → General sets
   the column; 0 turns it off.
 

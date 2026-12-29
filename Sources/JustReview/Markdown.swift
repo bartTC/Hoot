@@ -49,6 +49,8 @@ struct MarkdownRow: Identifiable {
     enum TextStyle: Equatable {
         case body
         case heading(Int)
+        /// The term of a definition list.
+        case term
     }
 
     /// What stands in front of a list item's first paragraph.
@@ -56,6 +58,8 @@ struct MarkdownRow: Identifiable {
         case bullet
         case number(Int)
         case task(done: Bool)
+        /// A definition of a definition list: indented under its term, nothing in front of it.
+        case definition
     }
 
     /// Whether the row is the first and the last one of its block (a code block's lines, a
@@ -239,6 +243,34 @@ enum MarkdownRenderer {
             body = ([String](repeating: "", count: close + 1) + source[(close + 1)...]).joined(separator: "\n")
         }
 
+        // Definition lists (Markdown Extra, Pandoc): a term, then its definitions on lines that
+        // start with ": ". The parser doesn't know them, so each definition goes to it as a list
+        // item ("- " for ": ", the same width, so the positions stay); the list items that start
+        // on these lines are definitions.
+        var definitions = Set<Int>()
+        var parsedLines = body.components(separatedBy: "\n")
+        var openFence: String?
+        var before: Substring? // the last line with text, outside code blocks
+        for (index, line) in parsedLines.enumerated() {
+            let content = line.drop { $0 == " " }
+            let indent = line.count - content.count
+            if let fence = openFence {
+                if indent < 4, content.hasPrefix(fence) { openFence = nil }
+                continue
+            }
+            guard !content.isEmpty else { continue }
+            if indent < 4, content.hasPrefix("```") || content.hasPrefix("~~~") {
+                openFence = String(content.prefix(3))
+            } else if indent < 4, content.hasPrefix(":"), let space = content.dropFirst().first, space == " " || space == "\t",
+                      content.dropFirst().contains(where: { !$0.isWhitespace }),
+                      let before, !"#|>`~".contains(before.first ?? "#"), !isRule(before) {
+                definitions.insert(index + 1)
+                parsedLines[index] = String(repeating: " ", count: indent) + "-" + content.dropFirst()
+            }
+            before = content
+        }
+        if !definitions.isEmpty { body = parsedLines.joined(separator: "\n") }
+
         var options = AttributedString.MarkdownParsingOptions()
         options.interpretedSyntax = .full
         options.appliesSourcePositionAttributes = true
@@ -388,7 +420,9 @@ enum MarkdownRenderer {
                 }
                 let parts = inline(group.pieces)
                 var text = parts.text
-                if marker != nil {
+                if marker == .bullet, definitions.contains(lines.lowerBound) {
+                    marker = .definition
+                } else if marker != nil {
                     // A task list item: "[ ]" or "[x]" in front of its text.
                     let start = String(text.characters.prefix(4)).lowercased()
                     if start == "[ ] " || start == "[x] " {
@@ -408,10 +442,22 @@ enum MarkdownRenderer {
         }
 
         // In the file's order (the front matter's lines come first already).
-        return blocks.enumerated().sorted {
+        blocks = blocks.enumerated().sorted {
             $0.element.lines.lowerBound != $1.element.lines.lowerBound
                 ? $0.element.lines.lowerBound < $1.element.lines.lowerBound : $0.offset < $1.offset
         }.map(\.element)
+
+        // The paragraph in front of a definition (and of what belongs to earlier definitions of
+        // the same term) is its term.
+        for index in blocks.indices where blocks[index].marker == .definition {
+            let definition = blocks[index]
+            guard let term = blocks[..<index].lastIndex(where: { $0.listDepth < definition.listDepth }),
+                  blocks[term].listDepth == definition.listDepth - 1, blocks[term].marker == nil,
+                  blocks[term].quoteDepth == definition.quoteDepth,
+                  case .text(let text, .body) = blocks[term].content else { continue }
+            blocks[term].content = .text(text, .term)
+        }
+        return blocks
     }
 
     /// "---", "***" or "___" (three or more, spaces between them allowed).
