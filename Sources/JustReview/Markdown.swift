@@ -45,6 +45,123 @@ struct MarkdownSplitRow: Identifiable {
     let right: MarkdownRow?
 }
 
+// MARK: - Folded text
+
+/// A run of unchanged blocks of a changed file, far from every change: they are folded away,
+/// and one row stands for them until a click on it shows them.
+struct MarkdownFold: Equatable {
+    /// The rows it stands for.
+    let rows: Range<Int>
+    /// Their source lines in the new version, from the first block's first to the last block's
+    /// last one.
+    let lines: ClosedRange<Int>
+    /// The heading the text after the fold stands under, when that heading is folded away.
+    let heading: String?
+
+    /// Tells the fold from the file's other ones: its first line, which stays the same when the
+    /// file changes further down.
+    var key: Int { lines.lowerBound }
+}
+
+/// A row of a rendered Markdown file as the diff area shows it: a block, or a fold.
+enum MarkdownItem<Row: Identifiable>: Identifiable where Row.ID == Int {
+    case row(Row)
+    case fold(MarkdownFold)
+
+    /// A row's own id (rows are scrolled to by it); a fold's is below zero.
+    var id: Int {
+        switch self {
+        case .row(let row): row.id
+        case .fold(let fold): -fold.key
+        }
+    }
+
+    var fold: MarkdownFold? {
+        if case .fold(let fold) = self { fold } else { nil }
+    }
+}
+
+extension MarkdownDocument {
+    /// A fold stands for at least this many blocks: fewer take no more room than its row.
+    static let smallestFold = 3
+
+    /// The stacked rows, with the unchanged blocks that are far from every change folded away.
+    ///
+    /// - Parameters:
+    ///   - context: how many unchanged blocks stay before and after each change (View →
+    ///     Context Lines); `DiffContext.wholeFile` folds nothing.
+    ///   - unfolded: the folds (`MarkdownFold.key`) that are shown anyway.
+    ///   - pinned: whether an unchanged block stays like a changed one (it has a note).
+    func items(context: Int, unfolded: Set<Int>, pinned: (MarkdownRow) -> Bool) -> [MarkdownItem<MarkdownRow>] {
+        Self.folded(rows, hasChanges: !changeStarts.isEmpty, context: context, unfolded: unfolded,
+                    pinned: pinned) { ($0, $0.change == .context) }
+    }
+
+    /// The side-by-side rows, folded like the stacked ones.
+    func splitItems(context: Int, unfolded: Set<Int>,
+                    pinned: (MarkdownRow) -> Bool) -> [MarkdownItem<MarkdownSplitRow>] {
+        Self.folded(split, hasChanges: !splitChangeStarts.isEmpty, context: context, unfolded: unfolded,
+                    pinned: pinned) {
+            ($0.right ?? $0.left, $0.left?.change == .context && $0.right?.change == .context)
+        }
+    }
+
+    /// - Parameter shown: a row's block (the new version's, where it has both) and whether the
+    ///   row is unchanged.
+    private static func folded<Row: Identifiable>(
+        _ rows: [Row], hasChanges: Bool, context: Int, unfolded: Set<Int>, pinned: (MarkdownRow) -> Bool,
+        shown: (Row) -> (block: MarkdownRow?, unchanged: Bool)
+    ) -> [MarkdownItem<Row>] where Row.ID == Int {
+        // A file without changes (or all new, or deleted) is read as a whole.
+        guard hasChanges, context != DiffContext.wholeFile else { return rows.map { .row($0) } }
+        let context = max(context, 0)
+        let blocks = rows.map { shown($0).block }
+
+        // How far each row is from the nearest one that stays: a changed or a pinned one.
+        var distance = [Int](repeating: .max, count: rows.count)
+        var nearest: Int?
+        for (i, row) in rows.enumerated() {
+            if !shown(row).unchanged || blocks[i].map(pinned) ?? true { nearest = i }
+            if let nearest { distance[i] = i - nearest }
+        }
+        nearest = nil
+        for i in rows.indices.reversed() {
+            if distance[i] == 0 { nearest = i }
+            if let nearest { distance[i] = min(distance[i], nearest - i) }
+        }
+
+        func heading(_ index: Int) -> String? {
+            guard let block = blocks[index], !block.isOld, case .text(let text, .heading) = block.content
+            else { return nil }
+            return String(text.characters)
+        }
+
+        var items: [MarkdownItem<Row>] = []
+        // The last heading so far, and whether it is in a fold.
+        var section: (text: String, folded: Bool)?
+        var i = 0
+        while i < rows.count {
+            var end = i
+            while end < rows.count, distance[end] > context { end += 1 }
+            if end - i >= smallestFold, let first = blocks[i]?.lines, let last = blocks[end - 1]?.lines,
+               first.lowerBound <= last.upperBound, !unfolded.contains(first.lowerBound) {
+                if let text = (i..<end).reversed().lazy.compactMap(heading).first { section = (text, true) }
+                items.append(.fold(MarkdownFold(rows: i..<end, lines: first.lowerBound...last.upperBound,
+                                                heading: section?.folded == true ? section?.text : nil)))
+                i = end
+            } else {
+                // Rows that stay, or a run too short to fold (or unfolded).
+                for index in i..<max(end, i + 1) {
+                    if let text = heading(index) { section = (text, false) }
+                    items.append(.row(rows[index]))
+                }
+                i = max(end, i + 1)
+            }
+        }
+        return items
+    }
+}
+
 struct MarkdownRow: Identifiable {
     enum TextStyle: Equatable {
         case body

@@ -61,7 +61,10 @@ struct AllChangesView: View {
             .onChange(of: lightTheme) { model.reloadDiff() }
             .onChange(of: darkTheme) { model.reloadDiff() }
             .onChange(of: colorScheme) { model.reloadDiff() }
-            .onChange(of: contextLines) { model.reloadDiff() }
+            .onChange(of: contextLines) {
+                model.unfoldedMarkdown = [:] // rendered Markdown is folded anew
+                model.reloadDiff()
+            }
             .onChange(of: showBlame) { model.loadBlame() }
             .onChange(of: renderMarkdown) {
                 model.mark = nil // the marked rows are other rows in the other view
@@ -146,6 +149,11 @@ struct AllChangesView: View {
                     .onFindReveal(model.find) { match in
                         guard let file = files.first(where: { $0.id == match.slot.file }) else { return }
                         collapsed.value.remove(file.id)
+                        // A match in folded-away text of a rendered Markdown file: unfold it.
+                        if let markdown = file.diff.markdown {
+                            model.unfoldMarkdown(row: match.slot.row, of: markdown, path: file.change.path,
+                                                 layout: mode, context: contextLines)
+                        }
                         cursor.value = .file(file.id) // ⌥⌘↓/↑ go on from this file
                         // Unwrapped lines scroll sideways too, as far as the match is along the line.
                         let sideways = scrollsSideways && file.diff.markdown == nil
@@ -199,12 +207,20 @@ struct AllChangesView: View {
         } else if let markdown = file.diff.markdown {
             switch mode {
             case .unified:
-                ForEach(markdown.rows.map { PageRow(path: path, row: $0) }) {
-                    MarkdownRowView(model: model, path: path, row: $0.row, gutter: gutter)
+                ForEach(model.markdownItems(markdown, path: path, context: contextLines)
+                    .map { PageRow(path: path, row: $0) }) {
+                    switch $0.row {
+                    case .row(let row): MarkdownRowView(model: model, path: path, row: row, gutter: gutter)
+                    case .fold(let fold): MarkdownFoldView(model: model, path: path, fold: fold, gutter: gutter)
+                    }
                 }
             case .split:
-                ForEach(markdown.split.map { PageRow(path: path, row: $0) }) {
-                    MarkdownSplitRowView(model: model, path: path, row: $0.row, gutter: gutter)
+                ForEach(model.markdownSplitItems(markdown, path: path, context: contextLines)
+                    .map { PageRow(path: path, row: $0) }) {
+                    switch $0.row {
+                    case .row(let row): MarkdownSplitRowView(model: model, path: path, row: row, gutter: gutter)
+                    case .fold(let fold): MarkdownFoldView(model: model, path: path, fold: fold, gutter: gutter)
+                    }
                 }
             }
         } else {

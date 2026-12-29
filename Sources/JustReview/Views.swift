@@ -382,7 +382,10 @@ struct DiffDetailView: View {
             .onChange(of: darkTheme) { model.reloadDiff() }
             .onChange(of: colorScheme) { model.reloadDiff() }
             .onChange(of: showBlame) { model.loadBlame() }
-            .onChange(of: contextLines) { model.reloadDiff() }
+            .onChange(of: contextLines) {
+                model.unfoldedMarkdown = [:] // rendered Markdown is folded anew
+                model.reloadDiff()
+            }
             .onChange(of: renderMarkdown) {
                 model.mark = nil // the marked rows are other rows in the other view
                 model.reloadDiff()
@@ -510,12 +513,22 @@ struct DiffDetailView: View {
                         if let markdown {
                             switch layout {
                             case .unified:
-                                ForEach(markdown.rows) {
-                                    MarkdownRowView(model: model, path: change.path, row: $0, gutter: gutter)
+                                ForEach(model.markdownItems(markdown, path: change.path, context: contextLines)) {
+                                    switch $0 {
+                                    case .row(let row):
+                                        MarkdownRowView(model: model, path: change.path, row: row, gutter: gutter)
+                                    case .fold(let fold):
+                                        MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter)
+                                    }
                                 }
                             case .split:
-                                ForEach(markdown.split) {
-                                    MarkdownSplitRowView(model: model, path: change.path, row: $0, gutter: gutter)
+                                ForEach(model.markdownSplitItems(markdown, path: change.path, context: contextLines)) {
+                                    switch $0 {
+                                    case .row(let row):
+                                        MarkdownSplitRowView(model: model, path: change.path, row: row, gutter: gutter)
+                                    case .fold(let fold):
+                                        MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter)
+                                    }
                                 }
                             }
                         } else {
@@ -560,6 +573,11 @@ struct DiffDetailView: View {
                 }
                 .onFindReveal(model.find) { match in
                     guard match.slot.file == change.path else { return }
+                    // A match in folded-away text of a rendered Markdown file: unfold it.
+                    if let markdown {
+                        model.unfoldMarkdown(row: match.slot.row, of: markdown, path: change.path, layout: layout,
+                                             context: contextLines)
+                    }
                     // Unwrapped lines scroll sideways too, as far as the match is along the line.
                     let x = lineMode == .scroll ? match.fraction(of: diff.maxColumns) : 0
                     DispatchQueue.main.async {

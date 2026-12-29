@@ -31,6 +31,108 @@ extension RepoModel {
     }
 }
 
+// MARK: - Folded text
+
+extension RepoModel {
+    /// A rendered Markdown file's rows as the diff area shows them stacked: far from every
+    /// change, the unchanged text is folded away (see `MarkdownDocument.items`).
+    ///
+    /// - Parameter commit: the commit the file is shown in (History); nil for the working
+    ///   tree's file. A commit's file has folds of its own, and none of the notes.
+    func markdownItems(_ document: MarkdownDocument, path: String, context: Int,
+                       commit: String? = nil) -> [MarkdownItem<MarkdownRow>] {
+        document.items(context: context, unfolded: unfoldedMarkdown[Self.foldsKey(path, commit)] ?? [],
+                       pinned: hasNote(path: path, notes: commit == nil))
+    }
+
+    /// The same, side by side.
+    func markdownSplitItems(_ document: MarkdownDocument, path: String, context: Int,
+                            commit: String? = nil) -> [MarkdownItem<MarkdownSplitRow>] {
+        document.splitItems(context: context, unfolded: unfoldedMarkdown[Self.foldsKey(path, commit)] ?? [],
+                            pinned: hasNote(path: path, notes: commit == nil))
+    }
+
+    /// What `unfoldedMarkdown` knows a file by.
+    private static func foldsKey(_ path: String, _ commit: String?) -> String {
+        commit.map { "\($0):\(path)" } ?? path
+    }
+
+    /// Tells the blocks of a file that a note (or the open editor) is on or under: they are
+    /// never folded away.
+    private func hasNote(path: String, notes: Bool) -> (MarkdownRow) -> Bool {
+        guard notes else { return { _ in false } }
+        var anchors = annotations.map(\.anchor)
+        if let open = editing?.note.anchor { anchors.append(open) }
+        let spans = anchors.compactMap { anchor -> (oldSide: Bool, lines: ClosedRange<Int>)? in
+            guard anchor.path == path, let key = anchor.key else { return nil }
+            return (key.isOldSide, key.line...max(anchor.endLine ?? key.line, key.line))
+        }
+        guard !spans.isEmpty else { return { _ in false } }
+        return { row in spans.contains { $0.oldSide == row.isOld && $0.lines.overlaps(row.noteLines) } }
+    }
+
+    func unfold(_ fold: MarkdownFold, path: String, commit: String? = nil) {
+        unfoldedMarkdown[Self.foldsKey(path, commit), default: []].insert(fold.key)
+    }
+
+    /// Unfolds the fold a row is in, if it is in one (Find goes to a match there).
+    func unfoldMarkdown(row: Int, of document: MarkdownDocument, path: String, layout: DiffMode,
+                        context: Int, commit: String? = nil) {
+        let folds = layout == .split
+            ? markdownSplitItems(document, path: path, context: context, commit: commit).compactMap(\.fold)
+            : markdownItems(document, path: path, context: context, commit: commit).compactMap(\.fold)
+        if let fold = folds.first(where: { $0.rows.contains(row) }) { unfold(fold, path: path, commit: commit) }
+    }
+}
+
+/// The row that stands for folded-away text (see `MarkdownFold`): how many lines it is, and
+/// the heading the text after it stands under. A click unfolds the text.
+struct MarkdownFoldView: View {
+    @ObservedObject var model: RepoModel
+    @Environment(\.diffBlameWidth) private var blameWidth
+    @AppStorage(FontPrefs.markdownFamily) private var family = ""
+    @AppStorage(FontPrefs.markdownSize) private var textSize = FontPrefs.defaultMarkdownSize
+    let path: String
+    /// The commit the file is shown in (History); nil for the working tree's file.
+    var commit: String? = nil
+    let fold: MarkdownFold
+    let gutter: CGFloat
+    @State private var hovered = false
+
+    private var label: String {
+        let lines = "\(fold.lines.count) unchanged lines"
+        return fold.heading.map { "\(lines)  ·  \($0)" } ?? lines
+    }
+
+    var body: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { model.unfold(fold, path: path, commit: commit) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: textSize * 0.8, weight: .semibold))
+                Text(label)
+                    .font(Font(FontPrefs.markdownFont(family: family, size: (textSize * 0.9).rounded()) as CTFont))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .foregroundStyle(hovered ? .primary : .secondary)
+            // Where the blocks' text starts: after the line number and the marker.
+            .padding(.leading, (blameWidth ?? 0) + gutter + 4 + MarkdownCell.markerWidth + 14)
+            .padding(.trailing, 16)
+            // The room above and below is part of what can be clicked.
+            .padding(.vertical, 26)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .pointerStyle(.link)
+        .help("Show the unchanged text")
+        .accessibilityLabel("Show \(fold.lines.count) unchanged lines")
+    }
+}
+
 // MARK: - Rows
 
 extension EnvironmentValues {

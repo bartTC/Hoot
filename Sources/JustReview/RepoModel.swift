@@ -89,6 +89,9 @@ final class RepoModel: ObservableObject {
     let find = FindState()
     /// Lines marked by clicking or dragging (to annotate together or copy).
     @Published var mark: LineMark?
+    /// Folded-away text of rendered Markdown files that a click has unfolded: the folds'
+    /// keys (see `MarkdownFold`), by file (a commit's file by commit and path).
+    @Published var unfoldedMarkdown: [String: Set<Int>] = [:]
     /// Frames of the line rows currently on screen, for finding the line under a drag.
     var lineFrames: [LineSlot: LineFrame] = [:]
     /// Mouse-down on a line: where a drag started, and when (for double-click detection).
@@ -270,6 +273,7 @@ final class RepoModel: ObservableObject {
             backForwardIndex = -1
             editing = nil
             mark = nil
+            unfoldedMarkdown = [:]
             changes = []
             unchanged = []
             rendered = nil

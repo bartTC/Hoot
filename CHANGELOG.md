@@ -14,6 +14,13 @@ All notable changes to JustReview. The format follows
   next match, ⇧Return or ⇧⌘G to the previous one; after the last one comes the first one
   again. Upper and lower case are the same. Side by side, an unchanged line counts once. Esc
   or Done closes the bar.
+- Rendered Markdown folds unchanged text away. In a changed file, the changed blocks are
+  shown with a few unchanged blocks around them, and a row stands for the text in between:
+  it says how many lines that is and which section comes after it ("148 unchanged lines ·
+  Installation"). A click on the row unfolds the text. View → Context Lines sets how many
+  blocks stay around each change; Whole File shows the whole document, as before. A block
+  with an annotation is never folded away, and Find (⌘F) looks through folded text too and
+  unfolds the text of the match it goes to.
 - A double-click on a file in the Changes or the Files list opens it in its default app, like
   File → Open File in Default App (⌥⌘O).
 - Stash Changes… and Revert Changes… in the file list's context menu, for the file clicked or

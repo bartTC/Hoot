@@ -21,7 +21,10 @@ macOS 15 or later on Apple Silicon.
 - **Rendered Markdown:** Markdown files are shown rendered, with headings, lists, definition
   lists, tables, code blocks and pictures, or as source (⇧⌘M switches). In a changed file the
   changed blocks are tinted green, each with its old version in red above it, or to the left
-  of it side by side. Blocks are annotated like lines: the annotation is on the block's source
+  of it side by side. Unchanged text far from every change is folded away, so a small change
+  in a long document is found at once; a click on the row that stands for it unfolds it, and
+  View → Context Lines sets how much stays around a change (Whole File: the whole document).
+  Blocks are annotated like lines: the annotation is on the block's source
   lines (`README.md:3-5`). The text has its own font, size and line height in
   Settings → Fonts.
 - **Find:** ⌘F looks for text in what the diff shows (a file, all changes on one page, a

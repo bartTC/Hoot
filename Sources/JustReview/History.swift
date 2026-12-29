@@ -149,7 +149,10 @@ struct CommitDetailView: View {
             .onChange(of: lightTheme) { model.reloadDiff() }
             .onChange(of: darkTheme) { model.reloadDiff() }
             .onChange(of: colorScheme) { model.reloadDiff() }
-            .onChange(of: contextLines) { model.reloadDiff() }
+            .onChange(of: contextLines) {
+                model.unfoldedMarkdown = [:] // rendered Markdown is folded anew
+                model.reloadDiff()
+            }
             .onChange(of: renderMarkdown) { model.reloadDiff() }
     }
 
@@ -229,6 +232,11 @@ struct CommitDetailView: View {
                 .onFindReveal(model.find) { match in
                     guard let file = commit.files.first(where: { $0.id == match.slot.file }) else { return }
                     collapsed.value.remove(file.id)
+                    // A match in folded-away text of a rendered Markdown file: unfold it.
+                    if let markdown = file.diff.markdown {
+                        model.unfoldMarkdown(row: match.slot.row, of: markdown, path: file.change.path,
+                                             layout: mode, context: contextLines, commit: commit.hash)
+                    }
                     // A leading anchor, or the page scrolls sideways; unwrapped lines do scroll
                     // sideways, as far as the match is along the line.
                     let sideways = scrollsSideways && file.diff.markdown == nil
@@ -254,12 +262,24 @@ struct CommitDetailView: View {
             // Rows are numbered per file: their ids name the file too, for scrolling to a row.
             switch mode {
             case .unified:
-                ForEach(markdown.rows.map { PageRow(path: path, row: $0) }) {
-                    MarkdownRowView(model: model, path: path, row: $0.row, gutter: gutter)
+                ForEach(model.markdownItems(markdown, path: path, context: contextLines, commit: commit.hash)
+                    .map { PageRow(path: path, row: $0) }) {
+                    switch $0.row {
+                    case .row(let row):
+                        MarkdownRowView(model: model, path: path, row: row, gutter: gutter)
+                    case .fold(let fold):
+                        MarkdownFoldView(model: model, path: path, commit: commit.hash, fold: fold, gutter: gutter)
+                    }
                 }
             case .split:
-                ForEach(markdown.split.map { PageRow(path: path, row: $0) }) {
-                    MarkdownSplitRowView(model: model, path: path, row: $0.row, gutter: gutter)
+                ForEach(model.markdownSplitItems(markdown, path: path, context: contextLines, commit: commit.hash)
+                    .map { PageRow(path: path, row: $0) }) {
+                    switch $0.row {
+                    case .row(let row):
+                        MarkdownSplitRowView(model: model, path: path, row: row, gutter: gutter)
+                    case .fold(let fold):
+                        MarkdownFoldView(model: model, path: path, commit: commit.hash, fold: fold, gutter: gutter)
+                    }
                 }
             }
         } else {
