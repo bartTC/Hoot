@@ -32,6 +32,7 @@ All notable changes to Hoot. The format follows
 
 ### Changed
 
+- Hoot no longer saves or restores window size and position for each repository or folder.
 - Xcode Light and Xcode Dark now show syntax keywords in bold.
 - Large diffs render faster by sharing formatted lines between the unified and split views.
 - Renamed the app to Hoot and its command line tool to `hoot`.
