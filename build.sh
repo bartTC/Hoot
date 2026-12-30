@@ -18,9 +18,10 @@ BUILD="${BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 
 # Keep the deployment target separate from the SDK version. AppKit uses the latter
 # to select the native toolbar and scroll edge appearance on macOS 26 and later.
+deployment_target=26.0
 sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
 swift build -c release --product Hoot \
-    -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk_version"
+    -Xlinker -platform_version -Xlinker macos -Xlinker "$deployment_target" -Xlinker "$sdk_version"
 # Only the embedded executable needs the extension entry point, not the XCTest bundle.
 swift build -c release --product HootQuickLook -Xlinker -e -Xlinker _NSExtensionMain -Xlinker -application_extension
 BIN="$(swift build -c release --show-bin-path)"
@@ -32,9 +33,7 @@ cp "$BIN/Hoot" "$APP/Contents/MacOS/Hoot"
 cp hoot "$APP/Contents/Resources/hoot"   # shell launcher, linked by "Install Command Line Tool…"
 cp -R Resources/queries "$APP/Contents/Resources/queries"   # tree-sitter highlight queries
 cp -R Resources/themes "$APP/Contents/Resources/themes"     # Helix syntax themes
-# The icon: Assets.car is the Icon Composer file compiled (`just icon`), which macOS 26 and
-# later render themselves; the .icns is for macOS 15. (With only an .icns, macOS 26 shrinks the
-# icon onto a tile of its own.)
+# Include both icon resources produced by `just icon` for CFBundleIconFile and CFBundleIconName.
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/Assets.car "$APP/Contents/Resources/Assets.car"
 
@@ -52,7 +51,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$BUILD</string>
-    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>LSMinimumSystemVersion</key><string>$deployment_target</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <!-- Accept Finder and Dock opens without taking over as the default viewer. -->
@@ -98,7 +97,7 @@ cat > "$PREVIEW/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$BUILD</string>
-    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>LSMinimumSystemVersion</key><string>$deployment_target</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key><string>com.apple.quicklook.preview</string>

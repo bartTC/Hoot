@@ -1,4 +1,4 @@
-// swift-tools-version:6.0
+// swift-tools-version:6.2
 import PackageDescription
 
 /// Grammars whose upstream Package.swift drops scanner.c under current SwiftPM (it checks
@@ -18,7 +18,7 @@ func vendoredGrammar(_ name: String) -> Target {
 
 let package = Package(
     name: "Hoot",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v26)],
     dependencies: [
         .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", exact: "0.25.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-typescript", exact: "0.23.2"),

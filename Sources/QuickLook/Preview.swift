@@ -5,7 +5,7 @@ struct Preview: View {
     let theme: SyntaxTheme
 
     @AppStorage("showLineNumbers") private var numbers = true
-    private var markdownColumn = MarkdownColumn()
+    var markdownColumn = MarkdownColumn()
     @AppStorage("wrapLines") private var wrap = true
     @AppStorage(FontPrefs.diffFamily) private var family = ""
     @AppStorage(FontPrefs.diffSize) private var size = FontPrefs.defaultDiffSize

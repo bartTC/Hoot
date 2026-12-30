@@ -4,7 +4,7 @@ A macOS app for reviewing Git changes, reading Markdown and annotating files for
 your choice.
 
 **[Download the latest release](https://github.com/bartTC/JustReview/releases/latest)** for
-macOS 15 or later on Apple Silicon.
+macOS 26 or later on Apple Silicon.
 
 ![Hoot, a diff with an annotation and the annotation editor open under a line](docs/screenshot-editor.png)
 
@@ -38,6 +38,7 @@ Search, annotations and live updates work in all three views. Annotations belong
 you opened. A directly opened file keeps its own notes, separate from reviews of its parent
 folder or repository. A window opened with ⌥-click shares the sidebar’s notes.
 Use the toolbar button or ⌥⌘A to show or hide the Annotations bar below the document.
+When the bar is hidden, the button shows the number of annotations in the list.
 Click a note to jump to it. Edit → Copy All Annotations (⇧⌘C) also works with the bar hidden.
 In a separate file window the list, Copy and Clear All apply only to that file.
 
@@ -121,11 +122,11 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
 
 ## Install
 
-Requires macOS 15 or later on Apple Silicon.
+Requires macOS 26 or later on Apple Silicon.
 
 Download `Hoot-x.y.z.zip` from the
 [latest release](https://github.com/bartTC/JustReview/releases/latest), unzip it and move
-`Hoot.app` to Applications. Or build it yourself with the Xcode Command Line Tools:
+`Hoot.app` to Applications. Or build it yourself with the Command Line Tools for Xcode 26 or later.
 
     ./build.sh                # builds build/Hoot.app
 

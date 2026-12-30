@@ -125,7 +125,7 @@ struct AllChangesView: View {
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
-    private var markdownColumn = MarkdownColumn()
+    var markdownColumn = MarkdownColumn()
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme

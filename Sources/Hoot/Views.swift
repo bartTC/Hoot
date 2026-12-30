@@ -46,12 +46,8 @@ struct ContentView: View {
             if !model.isFileWindow {
                 ToolbarItem(placement: .navigation) { BackForwardButtons(model: model) }
             }
-            if #available(macOS 26, *) {
-                ToolbarItem(placement: .navigation) { RepoTitle(model: model) }
-                    .sharedBackgroundVisibility(.hidden)
-            } else {
-                ToolbarItem(placement: .navigation) { RepoTitle(model: model) }
-            }
+            ToolbarItem(placement: .navigation) { RepoTitle(model: model) }
+                .sharedBackgroundVisibility(.hidden)
             ToolbarItemGroup {
                 // Without a drawn title nothing fills the middle; keep the buttons on the right.
                 Spacer()
@@ -76,6 +72,7 @@ struct ContentView: View {
                     Label("Show Annotations", systemImage: "rectangle.bottomthird.inset.filled")
                 }
                 .toggleStyle(.button)
+                .badge(annotationsCollapsed && model.hasAnnotationsPane ? model.paneAnnotations.count : 0)
                 .help(annotationsCollapsed ? "Show annotations (⌥⌘A)" : "Hide annotations (⌥⌘A)")
                 .disabled(!model.hasAnnotationsPane)
 
@@ -146,7 +143,8 @@ struct ContentView: View {
                 }
             }
         }
-        .modifier(DocumentToolbar())
+        // Let AppKit blur the document as it passes behind the toolbar.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         // The window title names the file (Window menu, Mission Control) but isn't drawn in the
         // toolbar; the toolbar shows the repository and its branch instead.
         .navigationTitle(windowTitle)
@@ -168,17 +166,6 @@ struct ContentView: View {
             Task { await model.refresh() }
         }
         .onChange(of: allChangesWanted, initial: true) { model.setShowsAllChanges(allChangesWanted) }
-    }
-}
-
-private struct DocumentToolbar: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            // Let AppKit blur the document as it passes behind the toolbar.
-            content.scrollEdgeEffectStyle(.hard, for: .top)
-        } else {
-            content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        }
     }
 }
 
@@ -406,7 +393,7 @@ struct DiffDetailView: View {
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
-    private var markdownColumn = MarkdownColumn()
+    var markdownColumn = MarkdownColumn()
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -455,9 +442,6 @@ struct DiffDetailView: View {
             VStack(spacing: 0) {
                 if showsFileList || model.isRepository {
                     header(change)
-                    Divider()
-                } else if #unavailable(macOS 26) {
-                    // Older systems have no scroll edge effect to protect the title.
                     Divider()
                 }
                 fileNote(change)

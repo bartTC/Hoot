@@ -14,6 +14,7 @@ All notable changes to Hoot. The format follows
 - Open a `.diff` or `.patch` file to see the same highlighted changes as in Quick Look.
   Annotations refer to line numbers in the patch itself.
 - Show or hide the entire Annotations bar with the toolbar button or ⌥⌘A.
+  When the bar is hidden, the button shows the number of annotations in this window.
   Edit → Copy All Annotations (⇧⌘C) also works when the bar is hidden.
 - File and folder windows include the Annotations bar. In a separate file window,
   the list, Copy and Clear All apply only to the current file.
@@ -44,7 +45,8 @@ All notable changes to Hoot. The format follows
 - Xcode Light and Xcode Dark now show syntax keywords in bold.
 - Large diffs render faster by sharing formatted lines between the unified and split views.
 - Renamed the app to Hoot and its command line tool to `hoot`.
-- On macOS 26 and later, windows use the native glass toolbar and sidebar.
+- Hoot and its Quick Look extension now require macOS 26 or later on Apple Silicon.
+  Windows use the native glass toolbar and sidebar.
 - A night owl with a red minus and a green plus for eyes replaces the three stars on the app icon.
 
 ### Fixed

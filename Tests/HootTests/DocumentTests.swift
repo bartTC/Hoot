@@ -788,6 +788,49 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testAnnotationToolbarBadgeFollowsHiddenPane() async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent("Note.swift")
+        try Data("let value = 42\n".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: root.path)) }
+        let model = RepoModel()
+        await model.open(.folder(root), select: file.lastPathComponent)
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(true, forKey: AnnotationsPane.collapsedKey)
+        let host = NSHostingController(rootView: ContentView(model: model, handle: WindowHandle())
+            .defaultAppStorage(prefs))
+        let window = NSWindow(contentViewController: host)
+        window.setContentSize(NSSize(width: 1200, height: 600))
+        defer { window.contentViewController = nil }
+        func checkBadge(_ expected: String?, line: UInt = #line) async throws {
+            for _ in 0..<50 {
+                host.view.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(10))
+                if let button = window.toolbar?.items.first(where: { $0.label == "Show Annotations" }),
+                   button.badge?.text == expected { return }
+            }
+            let button = try XCTUnwrap(window.toolbar?.items.first { $0.label == "Show Annotations" })
+            XCTAssertEqual(button.badge?.text, expected, line: line)
+        }
+
+        model.annotations = [Annotation(path: "Other.swift", text: "Other file")]
+        try await checkBadge(nil)
+        model.annotations.append(Annotation(path: file.lastPathComponent, text: "Review this"))
+        try await checkBadge("1")
+        model.annotations.append(Annotation(path: file.lastPathComponent, key: LineKey(side: .context, line: 1),
+                                            text: "Check this line"))
+        try await checkBadge("2")
+        prefs.set(false, forKey: AnnotationsPane.collapsedKey)
+        try await checkBadge(nil)
+        prefs.set(true, forKey: AnnotationsPane.collapsedKey)
+        try await checkBadge("2")
+        model.annotations.removeAll()
+        try await checkBadge(nil)
+    }
+
+    @MainActor
     func testDetachedFileShowsItsOwnNotesAndFullWidthEditor() async throws {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Short.swift")
