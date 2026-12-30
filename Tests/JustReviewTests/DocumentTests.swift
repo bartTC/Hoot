@@ -246,6 +246,17 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testLastPatchLineRemainsVisibleAfterResizing() async throws {
+        let header = "diff --git a/test b/test\nindex abc..def 100644\n--- a/test\n+++ b/test\n"
+        let longLine = "-" + String(repeating: "a", count: 90)
+        let hunk = "@@ -1,8 +1,8 @@\n" + String(repeating: " context\n", count: 7) + longLine + "\n+after\n"
+        let end = "@@ -1 +1,2 @@\n context\n+Last change"
+        let patch = header + String(repeating: hunk, count: 5) + end
+        try await checkScrolling("Review.diff", text: patch + "\n")
+        try await checkScrolling("Long.diff", text: header + String(repeating: hunk, count: 60) + end)
+    }
+
+    @MainActor
     private func checkScrolling(_ name: String, text: String) async throws {
         _ = NSApplication.shared
         let suite = UUID().uuidString
@@ -273,6 +284,9 @@ final class DocumentTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         let scroll = try XCTUnwrap(scrollView(in: host))
         let content = try XCTUnwrap(scroll.documentView)
+        let last = try XCTUnwrap(model.rendered?.unified.last)
+        XCTAssertEqual(last.key?.line, text.split(separator: "\n").count)
+        let slot = LineSlot(path: file.lastPathComponent, rowID: last.id, column: 0)
         let sizes: [(CGFloat, NSScroller.Style)] = [
             (1100, .legacy), (420, .legacy), (420, .overlay), (420, .legacy),
             (1100, .legacy), (1100, .overlay), (420, .overlay), (1100, .overlay)
@@ -314,6 +328,27 @@ final class DocumentTests: XCTestCase {
             } else {
                 XCTAssertEqual(scroll.documentVisibleRect.minX, 0, accuracy: 1)
             }
+            // Check the rendered last row against the visible clip, including any overlay.
+            // The lazy stack refines its estimated height as new rows enter the viewport.
+            var stableHeight: CGFloat?
+            for _ in 0..<20 {
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: content.frame.height - scroll.contentSize.height))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                try await Task.sleep(for: .milliseconds(20))
+                host.layoutSubtreeIfNeeded()
+                if stableHeight == content.frame.height, abs(scroll.documentVisibleRect.maxY - content.frame.height) < 1,
+                   model.lineFrames[slot] != nil { break }
+                stableHeight = content.frame.height
+            }
+            XCTAssertEqual(scroll.documentVisibleRect.maxY, content.frame.height, accuracy: 1)
+            let row = try XCTUnwrap(model.lineFrames[slot]?.frame)
+            let visible = scroll.documentVisibleRect
+            let overlay = style == .overlay && narrow ? (scroll.horizontalScroller?.frame.height ?? 0) : 0
+            XCTAssertGreaterThanOrEqual(row.minY, visible.minY)
+            let gap = visible.maxY - row.maxY
+            let context = "\(name), width \(width), style \(style)"
+            XCTAssertGreaterThanOrEqual(gap, max(1, overlay - 0.5), context)
+            XCTAssertLessThanOrEqual(gap, NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay) + 1, context)
         }
     }
 

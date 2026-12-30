@@ -553,7 +553,7 @@ struct DiffDetailView: View {
             let scrollsSideways = lineMode == .scroll
             ScrollViewReader { proxy in
                 ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    DocumentRows(count: diff.unified.count) {
                         if !diff.notes.isEmpty, markdown == nil {
                             Text(diff.notes.joined(separator: "\n"))
                                 .foregroundStyle(.secondary)
@@ -793,6 +793,21 @@ private struct DiffLineNumberColorKey: EnvironmentKey {
     static let defaultValue: Color? = nil
 }
 
+/// Measure short documents in full. LazyVStack estimates the height of offscreen
+/// rows, which can move the bottom of a patch as its taller headers leave the screen.
+private struct DocumentRows<Content: View>: View {
+    let count: Int
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if count <= 128 {
+            VStack(alignment: .leading, spacing: 0, content: content)
+        } else {
+            LazyVStack(alignment: .leading, spacing: 0, content: content)
+        }
+    }
+}
+
 /// How long diff lines are shown.
 enum DiffLineMode {
     case wrap       // wrap onto following lines
@@ -809,6 +824,7 @@ struct DiffContent: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(width: lineWidth.map { max($0, visibleWidth) }, alignment: .topLeading)
+            .padding(.bottom, NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay))
             .background {
                 if lineWidth != nil { ClipWidth(width: $visibleWidth) }
             }
