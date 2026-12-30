@@ -244,6 +244,97 @@ final class DocumentTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testMixedPageHeightStaysFixedWhenScrollingBetweenCodeAndMarkdown() async throws {
+        _ = NSApplication.shared
+        let model = RepoModel()
+        let lines = Array(repeating: String(repeating: "A paragraph of text. ", count: 10), count: 18)
+        let source = lines.joined(separator: "\n\n")
+        let raw = "@@ -1,35 +1,35 @@\n" + source.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { " " + $0 + "\n" }.joined()
+        let files = try ["first.txt", "notes.md", "last.txt"].map { path in
+            var diff = DiffRenderer.render(raw, changeID: path, tabWidth: 4, showHunkHeaders: false)
+            if path.hasSuffix(".md") {
+                diff.markdown = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: nil, new: source,
+                                                                        style: .init(tabWidth: 4, dark: false)))
+            }
+            return CommitFile(change: FileChange(status: "M", path: path, oldPath: nil), diff: diff)
+        }
+        let host = NSHostingView(rootView: ScrollView {
+            DiffPage(files: files) { file in
+                if let document = file.diff.markdown {
+                    MarkdownPageRows(model: model, document: document, path: file.id, layout: .unified,
+                                     gutter: 40, context: 3)
+                } else {
+                    ForEach(file.diff.unified) { _ in Color.clear.frame(height: 16) }
+                }
+            } header: { Text($0.id).frame(height: 32) }
+        })
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 320),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        func scrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            return view.subviews.compactMap { scrollView(in: $0) }.first
+        }
+        host.layoutSubtreeIfNeeded()
+        let scroll = try XCTUnwrap(scrollView(in: host))
+        let page = try XCTUnwrap(scroll.documentView)
+        let height = page.frame.height
+        XCTAssertGreaterThan(height, scroll.contentView.bounds.height * 3)
+        for fraction in [0.5, 1.0, 0.0] {
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: (height - scroll.contentView.bounds.height) * fraction))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try await Task.sleep(for: .milliseconds(30))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(page.frame.height, height, accuracy: 1)
+            XCTAssertEqual(scroll.contentView.bounds.minY, (height - scroll.contentView.bounds.height) * fraction, accuracy: 1)
+        }
+    }
+
+    func testUnfoldDurationUsesAllHiddenLinesAndStaysBounded() {
+        func duration(_ lines: Int) -> TimeInterval {
+            MarkdownFold(rows: 8..<11, lines: 20...(19 + lines), heading: nil).openingDuration
+        }
+        XCTAssertEqual(duration(1), 0.18)
+        XCTAssertEqual(duration(3), 0.18)
+        XCTAssertLessThan(duration(3), duration(24))
+        XCTAssertLessThan(duration(24), duration(64))
+        XCTAssertLessThan(duration(64), duration(128))
+        XCTAssertEqual(duration(300), 0.54)
+        XCTAssertEqual(duration(30_000), 0.54)
+    }
+
+    func testPaperPanelsCoverThePreviewWithoutGapsOrTinyTrailingPanels() {
+        for count in [3, 10, 11, 19, 63, 64, 65, 300] {
+            let rows = 17..<(17 + count)
+            let panels = MarkdownFold(rows: rows, lines: 50...(49 + count), heading: nil).paperPanels
+            XCTAssertEqual(panels.count, min(10, count))
+            XCTAssertEqual(Array(panels.joined()), Array(rows.prefix(64)))
+            let sizes = panels.map(\.count)
+            XCTAssertLessThanOrEqual(sizes.max()! - sizes.min()!, 1)
+        }
+    }
+
+    func testPaperFacesMeetAtEveryCreaseAndFinishFlat() {
+        let width: CGFloat = 600
+        for progress: CGFloat in [0.1, 0.5, 0.9, 1] {
+            for rising in [true, false] {
+                let first = PaperFace(progress: progress, rising: rising).effectValue(size: CGSize(width: width, height: 40))
+                let next = PaperFace(progress: progress, rising: !rising).effectValue(size: CGSize(width: width, height: 80))
+                for x in [0, width / 2, width] {
+                    let edge = CGPoint(x: x, y: 40).applying(first)
+                    let joint = CGPoint(x: x, y: 0).applying(next)
+                    XCTAssertEqual(edge.x, joint.x, accuracy: 0.001)
+                    XCTAssertEqual(edge.y, joint.y + 40 * progress, accuracy: 0.001)
+                }
+                if progress == 1 { XCTAssertTrue(first.isIdentity) }
+            }
+        }
+    }
+
     func testMarkdownIsCompleteEvenWithZeroContext() throws {
         let file = root.appendingPathComponent("Notes.md")
         try "# Heading\n\nA paragraph\n\nLast paragraph".write(to: file, atomically: true, encoding: .utf8)

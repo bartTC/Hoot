@@ -33,6 +33,9 @@ All notable changes to Hoot. The format follows
 
 ### Changed
 
+- Click folded Markdown to open it like folded paper. Longer passages take a little
+  longer to unfold, up to 0.54 seconds. With Reduce Motion enabled or when opening
+  all folds with ⇧-click, the text appears immediately.
 - Settings → Fonts now has separate File List, Diff and Markdown tabs to fit smaller
   screens. Restore Defaults applies only to the selected tab.
 - Rendered Markdown in Hoot and Quick Look uses softer text and links, a little more line
@@ -46,6 +49,8 @@ All notable changes to Hoot. The format follows
 
 ### Fixed
 
+- The scrollbar stays steadier when scrolling between code and rendered Markdown in
+  Show All Changes and in commit history.
 - A failed Git read no longer clears line annotations.
 - Diffs with Windows line endings keep the correct line numbers and highlights.
 - Opening a file with the same name in another folder now refreshes the preview.

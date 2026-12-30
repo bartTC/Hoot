@@ -111,14 +111,38 @@ struct MarkdownRowPlace {
     let anchor: UnitPoint
 }
 
+extension MarkdownFold {
+    /// Each doubling of the hidden source lines adds 60 ms, up to 540 ms.
+    var openingDuration: TimeInterval {
+        let doublings = log2(Double(max(3, lines.count)) / 3)
+        return min(0.54, 0.18 + 0.06 * doublings)
+    }
+
+    /// Animate a bounded preview. Spread its blocks evenly over at most ten faces
+    /// so a long passage doesn't open as dozens of narrow pleats.
+    var paperPanels: [Range<Int>] {
+        let preview = rows.prefix(64)
+        let count = min(10, preview.count)
+        return (0..<count).map { i in
+            let start = preview.lowerBound + i * preview.count / count
+            let end = preview.lowerBound + (i + 1) * preview.count / count
+            return start..<end
+        }
+    }
+}
+
 /// The row that stands for folded-away text (see `MarkdownFold`): how many lines it is, and
 /// the heading the text after it stands under. A click unfolds the text, a ⇧-click all folded
 /// text of the file.
 struct MarkdownFoldView: View {
     @ObservedObject var model: RepoModel
-    /// How far down the scroll view the row is (0: at its top, 1: at its bottom). Not state:
-    /// it changes with every scroll, and nothing is drawn from it.
-    @StateObject private var place = Unpublished<CGFloat>(0)
+    /// Updated while scrolling without invalidating the fold label.
+    private struct Position: Equatable {
+        var fraction: CGFloat = 0
+        var height: CGFloat = 0
+        var viewport: CGSize?
+    }
+    @StateObject private var place = Unpublished(Position())
     @AppStorage(FontPrefs.markdownFamily) private var family = ""
     @AppStorage(FontPrefs.markdownSize) private var textSize = FontPrefs.defaultMarkdownSize
     let path: String
@@ -126,7 +150,12 @@ struct MarkdownFoldView: View {
     var commit: String? = nil
     let fold: MarkdownFold
     let gutter: CGFloat
+    let document: MarkdownDocument
+    let layout: DiffMode
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
+    @State private var opening = false
+    @State private var progress: CGFloat = 0
 
     private var label: String {
         let lines = "\(fold.lines.count) unchanged lines"
@@ -134,11 +163,45 @@ struct MarkdownFoldView: View {
     }
 
     var body: some View {
+        if opening {
+            PaperFold(progress: progress, panels: fold.paperPanels) { i in
+                switch layout {
+                case .unified:
+                    MarkdownRowView(model: model, path: path, row: document.rows[i], gutter: gutter)
+                case .split:
+                    MarkdownSplitRowView(model: model, path: path, row: document.split[i], gutter: gutter)
+                }
+            }
+            // Bound the temporary drawing surface even when a block itself is very tall.
+            .frame(maxWidth: place.value.viewport?.width, minHeight: place.value.height,
+                   maxHeight: place.value.viewport.map { max($0.height, place.value.height) },
+                   alignment: .topLeading)
+            .clipped()
+            .drawingGroup()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.diffAnnotatable, false)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                withAnimation(.easeInOut(duration: fold.openingDuration), completionCriteria: .removed) {
+                    progress = 1
+                } completion: {
+                    model.unfold(fold, path: path, commit: commit)
+                }
+            }
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
         Button {
             if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
-                model.unfoldAll(from: fold, at: place.value, path: path, commit: commit)
+                model.unfoldAll(from: fold, at: place.value.fraction, path: path, commit: commit)
+            } else if reduceMotion {
+                model.unfold(fold, path: path, commit: commit)
             } else {
-                withAnimation(.easeOut(duration: 0.2)) { model.unfold(fold, path: path, commit: commit) }
+                opening = true
             }
         } label: {
             HStack(spacing: 6) {
@@ -162,12 +225,91 @@ struct MarkdownFoldView: View {
         .modifier(MarkdownReadingColumn())
         .onHover { hovered = $0 }
         .pointerStyle(.link)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            guard let viewport = proxy.bounds(of: .scrollView), viewport.height > 0 else { return 0 }
-            return proxy.frame(in: .scrollView).midY / viewport.height
+        .onGeometryChange(for: Position.self) { proxy in
+            let viewport = proxy.bounds(of: .scrollView)?.size
+            return Position(fraction: proxy.frame(in: .scrollView).midY / max(1, viewport?.height ?? 0),
+                            height: proxy.size.height, viewport: viewport)
         } action: { place.value = $0 }
         .help("Show the unchanged text (⇧-click: all of the file's)")
         .accessibilityLabel("Show \(fold.lines.count) unchanged lines")
+    }
+}
+
+/// Drive the layout, tilt and lighting from one timeline. In particular, text must
+/// not animate towards its final position separately from the faces it is drawn on.
+private struct PaperFold<Row: View>: View, Animatable {
+    var progress: CGFloat
+    let panels: [Range<Int>]
+    @ViewBuilder let row: (Int) -> Row
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        PaperLayout(progress: progress) {
+            ForEach(panels.indices, id: \.self) { i in
+                let rising = i.isMultiple(of: 2)
+                VStack(spacing: 0) {
+                    ForEach(panels[i], id: \.self, content: row)
+                }
+                .overlay {
+                    LinearGradient(colors: rising ? [.black.opacity(0.20), .white.opacity(0.08)]
+                                                  : [.black.opacity(0.04), .black.opacity(0.26)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .opacity(1 - progress)
+                }
+                .modifier(PaperFace(progress: progress, rising: rising))
+            }
+        }
+        .transaction { $0.animation = nil }
+    }
+}
+
+/// Keep each block at its final wrapping width and height. Only the space between
+/// successive creases changes as the paper opens.
+private struct PaperLayout: Layout {
+    let progress: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) }
+        return CGSize(width: sizes.map(\.width).max() ?? 0,
+                      height: sizes.reduce(0) { $0 + $1.height } * progress)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let full = ProposedViewSize(width: bounds.width, height: nil)
+        var y = bounds.minY
+        for view in subviews {
+            view.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: full)
+            y += view.sizeThatFits(full).height * progress
+        }
+    }
+}
+
+/// Alternating trapezoids share their near and far edges. The shadow fades as
+/// the folds flatten, leaving the original text at its natural size.
+struct PaperFace: GeometryEffect {
+    var progress: CGFloat
+    let rising: Bool
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let depth = (1 - progress) * 0.035
+        let top = rising ? depth : 0
+        let bottom = rising ? 0 : depth
+        let slope = (bottom - top) / max(size.height, 1)
+        var transform = CATransform3DIdentity
+        transform.m21 = size.width / 2 * slope
+        transform.m22 = max(0.001, progress) * (1 + bottom)
+        transform.m24 = slope
+        transform.m41 = size.width / 2 * top
+        transform.m44 = 1 + top
+        return ProjectionTransform(transform)
     }
 }
 

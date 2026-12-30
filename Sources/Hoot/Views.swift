@@ -589,7 +589,8 @@ struct DiffDetailView: View {
                                     case .row(let row):
                                         MarkdownRowView(model: model, path: change.path, row: row, gutter: gutter)
                                     case .fold(let fold):
-                                        MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter)
+                                        MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter,
+                                                         document: markdown, layout: layout)
                                     }
                                 }
                             case .split:
@@ -598,7 +599,8 @@ struct DiffDetailView: View {
                                     case .row(let row):
                                         MarkdownSplitRowView(model: model, path: change.path, row: row, gutter: gutter)
                                     case .fold(let fold):
-                                        MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter)
+                                        MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter,
+                                                         document: markdown, layout: layout)
                                     }
                                 }
                             }
@@ -817,12 +819,13 @@ private struct DiffLineNumberColorKey: EnvironmentKey {
 
 /// Measure short documents in full. LazyVStack estimates the height of offscreen
 /// rows, which can move the bottom of a patch as its taller headers leave the screen.
-private struct DocumentRows<Content: View>: View {
+struct DocumentRows<Content: View>: View {
     let count: Int
+    var limit = 128
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if count <= 128 {
+        if count <= limit {
             VStack(alignment: .leading, spacing: 0, content: content)
         } else {
             LazyVStack(alignment: .leading, spacing: 0, content: content)

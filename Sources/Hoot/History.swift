@@ -184,24 +184,22 @@ struct CommitDetailView: View {
                 let scrollsSideways = lineMode == .scroll
                 ScrollViewReader { proxy in
                 ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
-                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    VStack(alignment: .leading, spacing: 0) {
                         CommitMessageView(commit: commit)
                             .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewport.size.width)
-                        ForEach(commit.files) { file in
-                            Section {
-                                if !collapsed.value.contains(file.id) {
-                                    fileContent(file, gutter: gutter, commit: commit)
-                                }
-                            } header: {
-                                DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id)) {
-                                    if collapsed.value.contains(file.id) {
-                                        collapsed.value.remove(file.id)
-                                    } else {
-                                        collapsed.value.insert(file.id)
-                                    }
-                                }
-                                .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewport.size.width)
+                        DiffPage(files: commit.files) { file in
+                            if !collapsed.value.contains(file.id) {
+                                fileContent(file, gutter: gutter, commit: commit)
                             }
+                        } header: { file in
+                            DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id)) {
+                                if collapsed.value.contains(file.id) {
+                                    collapsed.value.remove(file.id)
+                                } else {
+                                    collapsed.value.insert(file.id)
+                                }
+                            }
+                            .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewport.size.width)
                         }
                     }
                     .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
@@ -254,29 +252,8 @@ struct CommitDetailView: View {
         } else if file.diff.unified.isEmpty {
             note(DiffDetailView.summary(file.diff.notes, change: file.change))
         } else if let markdown = file.diff.markdown {
-            // Rows are numbered per file: their ids name the file too, for scrolling to a row.
-            switch mode {
-            case .unified:
-                ForEach(model.markdownItems(markdown, path: path, context: contextLines, commit: commit.hash)
-                    .map { PageRow(path: path, row: $0) }) {
-                    switch $0.row {
-                    case .row(let row):
-                        MarkdownRowView(model: model, path: path, row: row, gutter: gutter)
-                    case .fold(let fold):
-                        MarkdownFoldView(model: model, path: path, commit: commit.hash, fold: fold, gutter: gutter)
-                    }
-                }
-            case .split:
-                ForEach(model.markdownSplitItems(markdown, path: path, context: contextLines, commit: commit.hash)
-                    .map { PageRow(path: path, row: $0) }) {
-                    switch $0.row {
-                    case .row(let row):
-                        MarkdownSplitRowView(model: model, path: path, row: row, gutter: gutter)
-                    case .fold(let fold):
-                        MarkdownFoldView(model: model, path: path, commit: commit.hash, fold: fold, gutter: gutter)
-                    }
-                }
-            }
+            MarkdownPageRows(model: model, document: markdown, path: path, layout: mode,
+                             gutter: gutter, context: contextLines, commit: commit.hash)
         } else {
             switch mode {
             case .unified:

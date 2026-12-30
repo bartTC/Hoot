@@ -13,6 +13,102 @@ struct PageRow<Row: Identifiable>: Identifiable where Row.ID == Int {
     var id: PageRowID { PageRowID(path: path, row: row.id) }
 }
 
+/// Keep the measurements of Markdown paragraphs separate from those of code lines.
+/// Otherwise a single lazy stack extrapolates one paragraph's height to the rest of the page.
+struct DiffPage<Content: View, Header: View>: View {
+    let files: [CommitFile]
+    @ViewBuilder let content: (CommitFile) -> Content
+    @ViewBuilder let header: (CommitFile) -> Header
+
+    var body: some View {
+        if files.contains(where: { $0.diff.markdown != nil }) {
+            // Bound the initial layout work on large commits. Short sections are measured
+            // by SwiftUI at the actual column width, including any notes and wrapped lines.
+            let limit = min(256, 1024 / files.count)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(files) { file in
+                    VStack(alignment: .leading, spacing: 0) {
+                        PinnedFileHeader(path: file.id, header: header(file))
+                            .zIndex(1)
+                        if file.diff.markdown != nil || file.diff.unified.count <= limit {
+                            content(file)
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 0) { content(file) }
+                        }
+                    }
+                    .coordinateSpace(name: file.id)
+                }
+            }
+            .environment(\.pageRowLimit, limit)
+        } else {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                ForEach(files) { file in
+                    Section { content(file) } header: { header(file) }
+                }
+            }
+        }
+    }
+}
+
+/// Keep scroll updates local to the header. The next file pushes it out of the way.
+private struct PinnedFileHeader<Header: View>: View {
+    let path: String
+    let header: Header
+    @State private var offset: CGFloat = 0
+
+    var body: some View {
+        header
+            .offset(y: offset)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                let height = proxy.bounds(of: .named(path))?.height ?? 0
+                return max(0, min(-proxy.frame(in: .scrollView).minY, height - proxy.size.height))
+            } action: { offset = $0 }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var pageRowLimit = 128
+}
+
+/// Count the rows that actually participate in layout. A folded chapter counts once.
+struct MarkdownPageRows: View {
+    @ObservedObject var model: RepoModel
+    let document: MarkdownDocument
+    let path: String
+    let layout: DiffMode
+    let gutter: CGFloat
+    let context: Int
+    var commit: String? = nil
+    @Environment(\.pageRowLimit) private var limit
+
+    var body: some View {
+        switch layout {
+        case .unified:
+            rows(model.markdownItems(document, path: path, context: context, commit: commit)) {
+                MarkdownRowView(model: model, path: path, row: $0, gutter: gutter)
+            }
+        case .split:
+            rows(model.markdownSplitItems(document, path: path, context: context, commit: commit)) {
+                MarkdownSplitRowView(model: model, path: path, row: $0, gutter: gutter)
+            }
+        }
+    }
+
+    private func rows<Row, Block: View>(_ items: [MarkdownItem<Row>],
+                                        @ViewBuilder block: @escaping (Row) -> Block) -> some View {
+        DocumentRows(count: items.count, limit: limit) {
+            ForEach(items.map { PageRow(path: path, row: $0) }) { item in
+                switch item.row {
+                case .row(let row): block(row)
+                case .fold(let fold):
+                    MarkdownFoldView(model: model, path: path, commit: commit, fold: fold, gutter: gutter,
+                                     document: document, layout: layout)
+                }
+            }
+        }
+    }
+}
+
 /// Every changed file's diff on one page (View → Show All Changes), for an overview of a
 /// change that touches several files. Like a commit on the History tab, but lines and files
 /// can be annotated; picking a file in the list scrolls to it.
@@ -114,21 +210,17 @@ struct AllChangesView: View {
                 let scrollsSideways = lineMode == .scroll
                 ScrollViewReader { proxy in
                     ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
-                        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                            ForEach(files) { file in
-                                Section {
-                                    fileNote(file)
-                                        .stayInView(scrollsSideways, scrollX: scrollX.value,
-                                                    viewportWidth: viewport.size.width)
-                                    if !collapsed.value.contains(file.id) {
-                                        fileContent(file, gutter: gutter)
-                                    }
-                                } header: {
-                                    header(file)
-                                        .stayInView(scrollsSideways, scrollX: scrollX.value,
-                                                    viewportWidth: viewport.size.width)
-                                }
+                        DiffPage(files: files) { file in
+                            fileNote(file)
+                                .stayInView(scrollsSideways, scrollX: scrollX.value,
+                                            viewportWidth: viewport.size.width)
+                            if !collapsed.value.contains(file.id) {
+                                fileContent(file, gutter: gutter)
                             }
+                        } header: { file in
+                            header(file)
+                                .stayInView(scrollsSideways, scrollX: scrollX.value,
+                                            viewportWidth: viewport.size.width)
                         }
                         .coordinateSpace(.named(DiffLines.space))
                         .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
@@ -215,24 +307,8 @@ struct AllChangesView: View {
         } else if file.diff.unified.isEmpty {
             note(DiffDetailView.summary(file.diff.notes, change: file.change))
         } else if let markdown = file.diff.markdown {
-            switch mode {
-            case .unified:
-                ForEach(model.markdownItems(markdown, path: path, context: contextLines)
-                    .map { PageRow(path: path, row: $0) }) {
-                    switch $0.row {
-                    case .row(let row): MarkdownRowView(model: model, path: path, row: row, gutter: gutter)
-                    case .fold(let fold): MarkdownFoldView(model: model, path: path, fold: fold, gutter: gutter)
-                    }
-                }
-            case .split:
-                ForEach(model.markdownSplitItems(markdown, path: path, context: contextLines)
-                    .map { PageRow(path: path, row: $0) }) {
-                    switch $0.row {
-                    case .row(let row): MarkdownSplitRowView(model: model, path: path, row: row, gutter: gutter)
-                    case .fold(let fold): MarkdownFoldView(model: model, path: path, fold: fold, gutter: gutter)
-                    }
-                }
-            }
+            MarkdownPageRows(model: model, document: markdown, path: path, layout: mode,
+                             gutter: gutter, context: contextLines)
         } else {
             switch mode {
             case .unified:
