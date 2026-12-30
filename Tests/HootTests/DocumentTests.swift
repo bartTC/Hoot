@@ -715,6 +715,79 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testCodeEditorHintClearsTheVerticalScroller() async throws {
+        try await checkEditorInset(fileName: "Example.swift", wrap: false)
+        try await checkEditorInset(fileName: "Example.swift", wrap: true)
+    }
+
+    @MainActor
+    func testCenteredMarkdownEditorKeepsItsInset() async throws {
+        try await checkEditorInset(fileName: "Example.md")
+    }
+
+    @MainActor
+    func testFullWidthMarkdownEditorKeepsItsInset() async throws {
+        try await checkEditorInset(fileName: "Example.md", fullWidth: true)
+    }
+
+    @MainActor
+    private func checkEditorInset(fileName: String, wrap: Bool = false, fullWidth: Bool = false) async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent(fileName)
+        let markdown = file.pathExtension == "md"
+        let centered = markdown && !fullWidth
+        let text = String(repeating: markdown ? "A paragraph.\n\n" : "let value = 42\n", count: 60)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path)) }
+        let model = RepoModel()
+        await model.open(.file(file))
+        for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.rendered?.markdown != nil, markdown)
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(wrap, forKey: "wrapLines")
+        prefs.set(fullWidth, forKey: MarkdownRenderer.fullWidthKey)
+        let host = NSHostingView(rootView: DiffDetailView(model: model, mode: .unified, showsFileList: false)
+            .defaultAppStorage(prefs))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 500),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        model.beginEditing(NoteAnchor(path: fileName, key: LineKey(side: .context, line: 1)))
+        for _ in 0..<50 where model.editorDraft.panel == nil || !(window.firstResponder is NSTextView) {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let panel = try XCTUnwrap(model.editorDraft.panel)
+        let scroll = try XCTUnwrap(panel.enclosingScrollView)
+        // The text view and the keyboard hint share the same trailing edge.
+        let field = try XCTUnwrap(window.firstResponder as? NSTextView)
+        let document = try XCTUnwrap(scroll.documentView)
+        for style in [NSScroller.Style.overlay, .legacy] {
+            scroll.scrollerStyle = style
+            let bar = try XCTUnwrap(scroll.verticalScroller)
+            for _ in 0..<30 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(10))
+                if centered {
+                    if panel.frame.width < document.frame.width { break }
+                } else if abs(field.convert(field.bounds, to: bar).maxX + 12) < 1 { break }
+            }
+            let gap = -field.convert(field.bounds, to: bar).maxX
+            XCTAssertGreaterThan(document.frame.height, scroll.contentSize.height)
+            if centered {
+                XCTAssertLessThan(panel.frame.width, document.frame.width)
+                XCTAssertEqual(gap, field.convert(field.bounds, to: document).minX, accuracy: 1)
+                XCTAssertEqual(panel.bounds.maxX - field.convert(field.bounds, to: panel).maxX, 12, accuracy: 1)
+            } else {
+                XCTAssertEqual(gap, 12, accuracy: 1, "wrap: \(wrap), style: \(style)")
+            }
+        }
+    }
+
+    @MainActor
     func testDetachedFileShowsItsOwnNotesAndFullWidthEditor() async throws {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Short.swift")
@@ -745,10 +818,12 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(model.paneAnnotations.isEmpty)
         let anchor = NoteAnchor(path: file.lastPathComponent, key: LineKey(side: .context, line: 1))
         model.beginEditing(anchor)
+        // The panel initially spans the window until AppKit reports the scrollbar width.
         for _ in 0..<50 {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(10))
-            if (model.editorDraft.panel?.frame.width ?? 0) > 950 { break }
+            if let panel = model.editorDraft.panel, let scroll = panel.enclosingScrollView,
+               scroll.contentSize.width > 950, abs(panel.frame.width - scroll.contentSize.width) <= 1 { break }
         }
         let panel = try XCTUnwrap(model.editorDraft.panel)
         let scroll = try XCTUnwrap(panel.enclosingScrollView)

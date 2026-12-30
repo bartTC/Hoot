@@ -849,10 +849,15 @@ struct DiffContent: ViewModifier {
 
     func body(content: Content) -> some View {
         let visibleWidth = max(0, viewportWidth - scrollerWidth)
+        // A two-axis scroll view lets code run under the overlay scroller.
+        // Keep the editor controls clear of it without narrowing the document.
+        let overlay = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay)
+        let editorWidth = max(0, viewportWidth - max(scrollerWidth, overlay))
         content
             .environment(\.diffViewportWidth, lineWidth == nil ? nil : visibleWidth)
+            .environment(\.diffEditorWidth, lineWidth == nil ? nil : editorWidth)
             .frame(width: lineWidth.map { max($0, visibleWidth) }, alignment: .topLeading)
-            .padding(.bottom, NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay))
+            .padding(.bottom, overlay)
             .background {
                 if lineWidth != nil { ScrollerWidth(width: $scrollerWidth) }
             }
@@ -861,6 +866,7 @@ struct DiffContent: ViewModifier {
 
 extension EnvironmentValues {
     @Entry var diffViewportWidth: CGFloat? = nil
+    @Entry var diffEditorWidth: CGFloat? = nil
 }
 
 private struct ScrollerWidth: NSViewRepresentable {
@@ -1169,7 +1175,10 @@ extension View {
     @ViewBuilder
     func besideBlameColumn(_ width: CGFloat?) -> some View {
         if let width {
-            padding(.leading, width)
+            transformEnvironment(\.diffEditorWidth) { limit in
+                limit = limit.map { max(0, $0 - width) }
+            }
+                .padding(.leading, width)
                 .background(alignment: .leading) { BlameColumnGround().frame(width: width) }
         } else {
             self

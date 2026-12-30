@@ -325,7 +325,7 @@ private struct NoteTextView: NSViewRepresentable {
 struct InlineAnnotationEditor: View {
     @ObservedObject var model: RepoModel
     @ObservedObject var draft: EditorDraft
-    @Environment(\.diffViewportWidth) private var viewportWidth
+    @Environment(\.diffEditorWidth) private var editorWidth
     let indent: CGFloat
 
     init(model: RepoModel, indent: CGFloat) {
@@ -371,7 +371,7 @@ struct InlineAnnotationEditor: View {
             .padding(.trailing, 12)
             .padding(.vertical, 16)
             // Fill the visible editor area and keep controls reachable beside long lines.
-            .frame(maxWidth: viewportWidth ?? .infinity, alignment: .leading)
+            .frame(maxWidth: editorWidth ?? .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(UnfoldedPanel())
             .background(EditorPanelFrame(draft: draft))

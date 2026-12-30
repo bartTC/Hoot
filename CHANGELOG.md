@@ -49,6 +49,7 @@ All notable changes to Hoot. The format follows
 
 ### Fixed
 
+- Keep the annotation editor’s keyboard hints clear of the scrollbar when line wrapping is off.
 - The scrollbar stays steadier when scrolling between code and rendered Markdown in
   Show All Changes and in commit history.
 - A failed Git read no longer clears line annotations.
