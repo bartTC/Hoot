@@ -12,7 +12,13 @@ final class RecentRepositories: ObservableObject {
     @Published private(set) var urls: [URL] = []
 
     private init() {
-        urls = NSDocumentController.shared.recentDocumentURLs.filter(Self.exists)
+        reload()
+    }
+
+    /// The system list can change while the app is running, e.g. from the Dock.
+    func reload() {
+        let current = NSDocumentController.shared.recentDocumentURLs.filter(Self.exists)
+        if urls != current { urls = current }
     }
 
     /// A file or folder was opened in a window: it moves to the top of the list.
@@ -42,12 +48,15 @@ struct RecentRepositoriesMenu: View {
 
     var body: some View {
         Menu("Open Recent") {
-            ForEach(recents.urls, id: \.self) { url in
-                Button(title(url)) { WindowRouter.shared.open(url, preferring: handle) }
+            if recents.urls.isEmpty {
+                Text("No Recent Items")
+            } else {
+                ForEach(recents.urls, id: \.self) { url in
+                    Button(title(url)) { WindowRouter.shared.open(url, preferring: handle) }
+                }
+                Divider()
+                Button("Clear Menu") { recents.clear() }
             }
-            if !recents.urls.isEmpty { Divider() }
-            Button("Clear Menu") { recents.clear() }
-                .disabled(recents.urls.isEmpty)
         }
     }
 

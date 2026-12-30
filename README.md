@@ -98,8 +98,8 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
   the annotations themselves, plus a copy of the instructions: changes to the annotations show
   up in the app, and deleting the file clears them.
 - **History:** browse the commits and read each one's changes, every file in one view.
-- **Open Recent:** recently opened files, folders and repositories are in the File menu and the Dock
-  icon's menu.
+- **Open Recent** on the start screen reopens files, folders and repositories. The same items
+  appear in the File menu and the Dock icon's menu.
 - **Worktrees:** in a repository with several git worktrees, switch between them with one
   click, in the same window.
 - **Blame:** who last changed each line and when; click a name to see that commit.

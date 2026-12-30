@@ -355,7 +355,7 @@ struct WorktreeMenuItems: View {
 /// The starting point for an empty window.
 struct OpenItemView: View {
     let handle: WindowHandle
-    @ObservedObject private var recents = RecentRepositories.shared
+
     var body: some View {
         ContentUnavailableView {
             Label("Open a File or Folder", systemImage: "folder")
@@ -363,8 +363,9 @@ struct OpenItemView: View {
             Text("Drop a file, folder or Git repository here, or open one with “jrev”.")
         } actions: {
             Button("Open…") { WindowRouter.shared.chooseItem(preferring: handle) }
-            if !recents.urls.isEmpty { RecentRepositoriesMenu(handle: handle).fixedSize() }
+            RecentRepositoriesMenu(handle: handle).fixedSize()
         }
+        .onAppear { RecentRepositories.shared.reload() }
     }
 }
 
