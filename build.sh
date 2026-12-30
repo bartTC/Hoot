@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/JustReview.app (release build).
+# Builds build/Hoot.app (release build).
 #
 #   VERSION=1.2.0 BUILD=57   version and build number (default: the latest release tag,
 #                            commit count)
@@ -19,16 +19,16 @@ BUILD="${BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 # Keep the deployment target separate from the SDK version. AppKit uses the latter
 # to select the native toolbar and scroll edge appearance on macOS 26 and later.
 sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
-swift build -c release --product JustReview \
+swift build -c release --product Hoot \
     -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk_version"
 # Only the embedded executable needs the extension entry point, not the XCTest bundle.
-swift build -c release --product JustReviewQuickLook -Xlinker -e -Xlinker _NSExtensionMain -Xlinker -application_extension
+swift build -c release --product HootQuickLook -Xlinker -e -Xlinker _NSExtensionMain -Xlinker -application_extension
 BIN="$(swift build -c release --show-bin-path)"
 
-APP=build/JustReview.app
+APP=build/Hoot.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/JustReview" "$APP/Contents/MacOS/JustReview"
+cp "$BIN/Hoot" "$APP/Contents/MacOS/Hoot"
 cp hoot "$APP/Contents/Resources/hoot"   # shell launcher, linked by "Install Command Line Tool…"
 cp -R Resources/queries "$APP/Contents/Resources/queries"   # tree-sitter highlight queries
 cp -R Resources/themes "$APP/Contents/Resources/themes"     # Helix syntax themes
@@ -43,10 +43,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>JustReview</string>
-    <key>CFBundleDisplayName</key><string>JustReview</string>
-    <key>CFBundleIdentifier</key><string>house.elephant.justreview</string>
-    <key>CFBundleExecutable</key><string>JustReview</string>
+    <key>CFBundleName</key><string>Hoot</string>
+    <key>CFBundleDisplayName</key><string>Hoot</string>
+    <key>CFBundleIdentifier</key><string>house.elephant.hoot</string>
+    <key>CFBundleExecutable</key><string>Hoot</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleIconName</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
@@ -82,19 +82,19 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-PREVIEW="$APP/Contents/PlugIns/JustReviewQuickLook.appex"
+PREVIEW="$APP/Contents/PlugIns/HootQuickLook.appex"
 mkdir -p "$PREVIEW/Contents/MacOS" "$PREVIEW/Contents/Resources"
-cp "$BIN/JustReviewQuickLook" "$PREVIEW/Contents/MacOS/"
+cp "$BIN/HootQuickLook" "$PREVIEW/Contents/MacOS/"
 cp -R Resources/queries Resources/themes "$PREVIEW/Contents/Resources/"
 cat > "$PREVIEW/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>JustReview Quick Look</string>
-    <key>CFBundleDisplayName</key><string>JustReview</string>
-    <key>CFBundleIdentifier</key><string>house.elephant.justreview.QuickLook</string>
-    <key>CFBundleExecutable</key><string>JustReviewQuickLook</string>
+    <key>CFBundleName</key><string>Hoot Quick Look</string>
+    <key>CFBundleDisplayName</key><string>Hoot</string>
+    <key>CFBundleIdentifier</key><string>house.elephant.hoot.QuickLook</string>
+    <key>CFBundleExecutable</key><string>HootQuickLook</string>
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$BUILD</string>
@@ -102,7 +102,7 @@ cat > "$PREVIEW/Contents/Info.plist" <<PLIST
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key><string>com.apple.quicklook.preview</string>
-        <key>NSExtensionPrincipalClass</key><string>JustReviewPreviewController</string>
+        <key>NSExtensionPrincipalClass</key><string>HootPreviewController</string>
         <key>NSExtensionAttributes</key>
         <dict>
             <key>QLIsDataBasedPreview</key><false/>

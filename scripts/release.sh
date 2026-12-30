@@ -18,7 +18,7 @@ git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "No tag $tag (gi
 
 version="${tag#v}"
 out="build/release"
-zip="$out/JustReview-$version.zip"
+zip="$out/Hoot-$version.zip"
 mkdir -p "$out"
 
 VERSION="$version" SIGN_IDENTITY="${SIGN_IDENTITY:-Developer ID Application}" ./build.sh
@@ -26,21 +26,21 @@ VERSION="$version" SIGN_IDENTITY="${SIGN_IDENTITY:-Developer ID Application}" ./
 if [ -n "${APPLE_ID:-}" ]; then
     auth=(--apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD")
 else
-    auth=(--keychain-profile "${NOTARY_PROFILE:-justreview}")
+    auth=(--keychain-profile "${NOTARY_PROFILE:-hoot}")
 fi
 
 echo "Submitting for notarization (usually a few minutes)…"
 upload="$out/.notarize.zip" # not the release zip: that only exists once notarization passed
 rm -f "$zip" "$upload"
-ditto -c -k --keepParent build/JustReview.app "$upload"
+ditto -c -k --keepParent build/Hoot.app "$upload"
 xcrun notarytool submit "$upload" "${auth[@]}" --wait
 rm -f "$upload"
 
-xcrun stapler staple build/JustReview.app
-spctl --assess --type execute --verbose=2 build/JustReview.app
+xcrun stapler staple build/Hoot.app
+spctl --assess --type execute --verbose=2 build/Hoot.app
 
 # The final zip carries the stapled ticket, so it opens without a network check.
 rm -f "$zip"
-ditto -c -k --keepParent build/JustReview.app "$zip"
+ditto -c -k --keepParent build/Hoot.app "$zip"
 echo "Release ready: $zip"
 echo "Publish with: just publish $tag"

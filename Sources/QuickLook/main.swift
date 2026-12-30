@@ -2,7 +2,7 @@ import QuickLookUI
 import SwiftUI
 
 // The linker sets the extension's entry point to NSExtensionMain.
-@objc(JustReviewPreviewController)
+@objc(HootPreviewController)
 final class PreviewController: NSViewController, QLPreviewingController {
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
     private var loading: Task<PreviewDocument, Error>?
@@ -17,7 +17,7 @@ final class PreviewController: NSViewController, QLPreviewingController {
     func preparePreviewOfFile(at url: URL) async throws {
         loading?.cancel()
         host.rootView = AnyView(EmptyView())
-        let preferences = UserDefaults(suiteName: "house.elephant.justreview") ?? .standard
+        let preferences = UserDefaults(suiteName: "house.elephant.hoot") ?? .standard
         let appearance = preferences.string(forKey: AppAppearance.key).flatMap(AppAppearance.init) ?? .system
         view.appearance = switch appearance {
         case .system: nil

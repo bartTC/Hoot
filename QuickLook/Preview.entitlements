@@ -4,6 +4,6 @@
 <dict>
     <key>com.apple.security.app-sandbox</key><true/>
     <key>com.apple.security.temporary-exception.shared-preference.read-only</key>
-    <array><string>house.elephant.justreview</string></array>
+    <array><string>house.elephant.hoot</string></array>
 </dict>
 </plist>

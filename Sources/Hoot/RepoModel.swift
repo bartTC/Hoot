@@ -246,7 +246,7 @@ final class RepoModel: ObservableObject {
     private var refreshPending = false
     private var watcher: FileWatcher?
 
-    var repoName: String { root?.lastPathComponent ?? "JustReview" }
+    var repoName: String { root?.lastPathComponent ?? "Hoot" }
     var toolbarTitle: String {
         if isFileWindow, !isRepository, let selection { return (selection as NSString).lastPathComponent }
         return repoName

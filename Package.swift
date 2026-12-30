@@ -17,7 +17,7 @@ func vendoredGrammar(_ name: String) -> Target {
 }
 
 let package = Package(
-    name: "JustReview",
+    name: "Hoot",
     platforms: [.macOS(.v15)],
     dependencies: [
         .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", exact: "0.25.0"),
@@ -33,27 +33,27 @@ let package = Package(
     ],
     targets: [
         .executableTarget(
-            name: "JustReview",
+            name: "Hoot",
             dependencies: ["Syntax"],
-            path: "Sources/JustReview",
+            path: "Sources/Hoot",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // The extension compiles the same rendering sources (relative links under Shared),
         // without the app's window management, Git operations or annotation store.
         .executableTarget(
-            name: "JustReviewQuickLook",
+            name: "HootQuickLook",
             dependencies: ["Syntax"],
             path: "Sources/QuickLook",
             swiftSettings: [.swiftLanguageMode(.v5), .define("QUICKLOOK"), .unsafeFlags(["-application-extension"])]
         ),
         .testTarget(
-            name: "JustReviewTests",
-            dependencies: ["JustReview"],
+            name: "HootTests",
+            dependencies: ["Hoot"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
             name: "QuickLookTests",
-            dependencies: ["JustReviewQuickLook"],
+            dependencies: ["HootQuickLook"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         /// Tree-sitter based syntax highlighting (UI-independent).

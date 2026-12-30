@@ -19,12 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct JustReviewApp: App {
+struct HootApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
         // One window per opened item, plus separate file previews.
-        WindowGroup("JustReview", id: "repo", for: RepoTab.self) { $tab in
+        WindowGroup("Hoot", id: "repo", for: RepoTab.self) { $tab in
             RepoWindow(tab: $tab)
         }
         // Don't bring back old (often empty) windows on launch; hoot decides what to show.

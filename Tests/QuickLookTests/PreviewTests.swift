@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import JustReviewQuickLook
+@testable import HootQuickLook
 
 final class PreviewTests: XCTestCase {
     private let style = MarkdownRenderer.Style(tabWidth: 4, dark: false)

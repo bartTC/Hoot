@@ -1,10 +1,10 @@
-# JustReview — build and release
+# Hoot — build and release
 # Usage: just <command>
 
 default:
     @just --list
 
-# Build build/JustReview.app for local use (ad-hoc signed)
+# Build build/Hoot.app for local use (ad-hoc signed)
 build:
     ./build.sh
 
@@ -27,7 +27,7 @@ icon:
 
 # Store notarization credentials in the keychain (once)
 notary-setup:
-    xcrun notarytool store-credentials justreview
+    xcrun notarytool store-credentials hoot
 
 # Build, sign, notarize and zip the tagged commit
 release tag:
@@ -35,4 +35,4 @@ release tag:
 
 # Create the GitHub release with the notarized zip
 publish tag:
-    gh release create {{tag}} "build/release/JustReview-$(echo {{tag}} | sed 's/^v//').zip" --title "JustReview {{tag}}" --generate-notes
+    gh release create {{tag}} "build/release/Hoot-$(echo {{tag}} | sed 's/^v//').zip" --title "Hoot {{tag}}" --generate-notes

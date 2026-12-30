@@ -129,7 +129,7 @@ private struct FontSettings: View {
             Section("File List") {
                 FamilyPicker(selection: $listFamily, families: FontPrefs.allFamilies, systemLabel: "System")
                 SizeStepper(size: $listSize)
-                Text("Sources/JustReview/Views.swift")
+                Text("Sources/Hoot/Views.swift")
                     .font(Font(FontPrefs.listFont(family: listFamily, size: listSize) as CTFont))
                     .foregroundStyle(.secondary)
             }

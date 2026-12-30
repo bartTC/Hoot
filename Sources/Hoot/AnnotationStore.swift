@@ -23,10 +23,10 @@ final class AnnotationStore: ObservableObject {
 
     // MARK: Files
 
-    /// ~/Library/Application Support/JustReview/repositories
+    /// ~/Library/Application Support/Hoot/repositories
     nonisolated static var baseDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("JustReview/repositories")
+            .appendingPathComponent("Hoot/repositories")
     }
 
     /// The repository's folder: its name and a short hash of its path (two checkouts with the

@@ -1,14 +1,14 @@
 import AppKit
 
 /// "Install Command Line Tool…": symlinks /usr/local/bin/hoot to the launcher script
-/// bundled in JustReview.app, so `hoot [path]` works from any shell.
+/// bundled in Hoot.app, so `hoot [path]` works from any shell.
 enum CLIInstaller {
     static let linkPath = "/usr/local/bin/hoot"
 
     static func install() {
         guard let script = Bundle.main.url(forResource: "hoot", withExtension: nil)?.path else {
             alert("Command line tool not found",
-                  "Run JustReview.app built with ./build.sh to install the command line tool.")
+                  "Run Hoot.app built with ./build.sh to install the command line tool.")
             return
         }
         let fm = FileManager.default

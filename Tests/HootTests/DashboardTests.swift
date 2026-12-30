@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
-@testable import JustReview
+@testable import Hoot
 
 final class DashboardTests: XCTestCase {
     @MainActor

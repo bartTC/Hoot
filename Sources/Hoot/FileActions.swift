@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Opening a reviewed file outside JustReview: in its default app, a chosen app, or Finder.
+/// Opening a reviewed file outside Hoot: in its default app, a chosen app, or Finder.
 enum FileActions {
     static func url(_ path: String, in root: URL) -> URL { root.appendingPathComponent(path) }
 

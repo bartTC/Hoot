@@ -38,7 +38,7 @@ struct SyntaxTheme {
 // MARK: - Theme store
 
 /// Finds themes in the app bundle (Resources/themes) and in
-/// ~/Library/Application Support/JustReview/themes, loads them with `inherits` and palettes resolved.
+/// ~/Library/Application Support/Hoot/themes, loads them with `inherits` and palettes resolved.
 final class ThemeStore: @unchecked Sendable {
     static let shared = ThemeStore()
 
@@ -50,7 +50,7 @@ final class ThemeStore: @unchecked Sendable {
 
     var userDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("JustReview/themes")
+            .appendingPathComponent("Hoot/themes")
     }
 
     private var bundledDirectory: URL {

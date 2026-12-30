@@ -1,6 +1,6 @@
 import AppKit
 
-// Reverting and stashing files: the only places where JustReview changes a repository. Both
+// Reverting and stashing files: the only places where Hoot changes a repository. Both
 // are asked for in the file list and confirmed first (see `RepoModel.confirmRevert`).
 
 // MARK: - Git

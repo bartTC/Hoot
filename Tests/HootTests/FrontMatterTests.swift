@@ -1,6 +1,6 @@
 import XCTest
 import Syntax
-@testable import JustReview
+@testable import Hoot
 
 final class FrontMatterTests: XCTestCase {
     static let source = """

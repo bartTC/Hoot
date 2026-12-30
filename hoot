@@ -1,15 +1,15 @@
 #!/bin/bash
 # Usage: hoot [path] — open a file, folder or Git repository (default: current directory).
 #
-# Works both from the source checkout (uses build/JustReview.app) and when installed via
-# JustReview → Install Command Line Tool… (a symlink to the copy inside JustReview.app).
+# Works both from the source checkout (uses build/Hoot.app) and when installed via
+# Hoot → Install Command Line Tool… (a symlink to the copy inside Hoot.app).
 self="$(readlink -f "$0")"
 here="$(cd "$(dirname "$self")" && pwd)"
 if [ -d "$here/../MacOS" ]; then
-    app="$(cd "$here/../.." && pwd)"            # inside JustReview.app/Contents/Resources
+    app="$(cd "$here/../.." && pwd)"            # inside Hoot.app/Contents/Resources
 else
-    app="${HOOT_APP:-$here/build/JustReview.app}"
-    [ -d "$app" ] || app="/Applications/JustReview.app"
+    app="${HOOT_APP:-$here/build/Hoot.app}"
+    [ -d "$app" ] || app="/Applications/Hoot.app"
 fi
 path="${1:-.}"
 # Pass an absolute path so names starting with a dash are never options to open.
