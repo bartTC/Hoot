@@ -1,0 +1,11 @@
+target-version = "py315"
+
+[lint]
+select = ["ALL"]
+ignore = [
+    "COM812", # Let the formatter handle trailing commas.
+    "CPY001", # The repository license covers the scripts.
+    "D203",   # Conflicts with D211.
+    "D212",   # Conflicts with D213.
+    "INP001", # Standalone scripts live in Scripts/.
+]
