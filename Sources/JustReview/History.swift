@@ -180,16 +180,16 @@ struct CommitDetailView: View {
         let maxLine = commit.files.map(\.diff.maxLineNumber).max() ?? 0
         let gutter = LineNumber.gutter(maxLine: maxLine, digitWidth: column, visible: showLineNumbers)
         let lineMode: DiffLineMode = wrapLines ? .wrap : (mode == .split ? .truncate : .scroll)
-        let maxColumns = commit.files.map(\.diff.maxColumns).max() ?? 0
+        let maxColumns = commit.files.longestCodeLine(excluding: collapsed.value)
         let contentWidth = gutter * 2 + 16 + column + CGFloat(maxColumns) * column + 16
 
-        let scrollsSideways = lineMode == .scroll
 
         // The divider keeps the scroll view off the window's top edge; touching it, AppKit lets
         // the content scroll under the (transparent) toolbar.
         return VStack(spacing: 0) {
             Divider()
             GeometryReader { viewport in
+                let scrollsSideways = lineMode.scrollsSideways(contentWidth: contentWidth, viewportWidth: viewport.size.width)
                 ScrollViewReader { proxy in
                 ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -218,7 +218,7 @@ struct CommitDetailView: View {
                     .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
                         in: viewport.size.width, gutter: gutter, layout: mode, blame: nil,
                         fullWidth: fullWidthMarkdown))
-                    .frame(width: scrollsSideways ? max(viewport.size.width, contentWidth) : nil,
+                    .frame(width: scrollsSideways ? contentWidth : nil,
                            alignment: .topLeading)
                 }
                 .defaultScrollAnchor(.topLeading)
@@ -226,7 +226,7 @@ struct CommitDetailView: View {
                 // lines don't wrap, so vertical scrolling doesn't redraw anything.
                 // Only the horizontal offset: vertical scrolling shouldn't redraw anything.
                 .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
-                    if scrollsSideways { scrollX.value = x }
+                    scrollX.value = scrollsSideways ? x : 0
                 }
                 .id("\(commit.hash)|\(mode.rawValue)|\(wrapLines)") // back to the top on commit/mode/wrap change
                 .background(codeBackground)
@@ -310,7 +310,7 @@ struct CommitDetailView: View {
 
 /// Width taken by the vertical scroll bar: only when scroll bars are always shown (they
 /// overlay the content otherwise).
-private var visibleScrollerWidth: CGFloat {
+var visibleScrollerWidth: CGFloat {
     NSScroller.preferredScrollerStyle == .legacy
         ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
 }

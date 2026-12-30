@@ -38,6 +38,16 @@ struct CommitFile: Identifiable {
     var id: String { change.id }
 }
 
+extension Array where Element == CommitFile {
+    /// Rendered Markdown wraps even when code doesn't. Hidden rows need no scrolling.
+    func longestCodeLine(excluding collapsed: Set<String>) -> Int {
+        reduce(0) { longest, file in
+            guard file.diff.markdown == nil, !collapsed.contains(file.id) else { return longest }
+            return Swift.max(longest, file.diff.maxColumns)
+        }
+    }
+}
+
 /// A commit shown in the diff area: its message and every file it changed.
 struct RenderedCommit {
     let hash: String

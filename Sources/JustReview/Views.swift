@@ -549,8 +549,9 @@ struct DiffDetailView: View {
             let contentWidth = (blameWidth ?? 0) + gutter * (change.isUnchanged ? 1 : 2) + 16 + column + codeWidth
 
             GeometryReader { viewport in
+            let scrollsSideways = lineMode.scrollsSideways(contentWidth: contentWidth, viewportWidth: viewport.size.width)
             ScrollViewReader { proxy in
-                ScrollView(lineMode == .scroll ? [.vertical, .horizontal] : .vertical) {
+                ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if !diff.notes.isEmpty, markdown == nil {
                             Text(diff.notes.joined(separator: "\n"))
@@ -601,8 +602,7 @@ struct DiffDetailView: View {
                     .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
                         in: viewport.size.width, gutter: gutter, layout: layout, blame: nil,
                         fullWidth: fullWidthMarkdown))
-                    .frame(width: lineMode == .scroll ? max(viewport.size.width, contentWidth) : nil,
-                           alignment: .topLeading)
+                    .frame(width: scrollsSideways ? contentWidth : nil, alignment: .topLeading)
                 }
                 .defaultScrollAnchor(.topLeading)
                 .background { UnmarkOnEscape(model: model) }
@@ -630,7 +630,7 @@ struct DiffDetailView: View {
                                              context: contextLines)
                     }
                     // Unwrapped lines scroll sideways too, as far as the match is along the line.
-                    let x = lineMode == .scroll ? match.fraction(of: diff.maxColumns) : 0
+                    let x = scrollsSideways ? match.fraction(of: diff.maxColumns) : 0
                     DispatchQueue.main.async {
                         withAnimation { proxy.scrollTo(match.slot.row, anchor: UnitPoint(x: x, y: 0.3)) }
                     }
@@ -797,6 +797,12 @@ enum DiffLineMode {
     case wrap       // wrap onto following lines
     case scroll     // one line, the view scrolls sideways
     case truncate   // one line, cut off with "…" (side by side without wrapping)
+
+    /// Let the vertical ScrollView size short lines. Its outer frame includes the
+    /// space occupied by a non-overlay scrollbar, which the document cannot use.
+    func scrollsSideways(contentWidth: CGFloat, viewportWidth: CGFloat) -> Bool {
+        self == .scroll && contentWidth > viewportWidth - visibleScrollerWidth
+    }
 }
 
 private struct DiffBlameWidthKey: EnvironmentKey {

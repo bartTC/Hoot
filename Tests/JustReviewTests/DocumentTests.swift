@@ -197,6 +197,50 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testUnwrappedCodeOnlyScrollsSidewaysWhenItOverflows() async throws {
+        _ = NSApplication.shared
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(false, forKey: "wrapLines")
+        let file = root.appendingPathComponent("Example.swift")
+        let store = AnnotationStore.directory(for: file.path)
+        defer { try? FileManager.default.removeItem(at: store) }
+        let code = String(repeating: "let value = 42\n", count: 100) + "// " + String(repeating: "a", count: 90)
+        try code.write(to: file, atomically: true, encoding: .utf8)
+        let model = RepoModel()
+        await model.open(.file(file))
+        for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let host = NSHostingView(rootView: DiffDetailView(model: model, mode: .unified, showsFileList: false)
+            .defaultAppStorage(prefs))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 440),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        func scrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            return view.subviews.compactMap { scrollView(in: $0) }.first
+        }
+        for width in [1100.0, 420.0, 1100.0] {
+            window.setContentSize(NSSize(width: width, height: 440))
+            host.layoutSubtreeIfNeeded()
+            let scroll = try XCTUnwrap(scrollView(in: host))
+            scroll.scrollerStyle = .legacy
+            let content = try XCTUnwrap(scroll.documentView)
+            for _ in 0..<50 {
+                try await Task.sleep(for: .milliseconds(10))
+                host.layoutSubtreeIfNeeded()
+                if content.frame.height > scroll.contentSize.height,
+                   (content.frame.width > scroll.contentSize.width + 1) == (width == 420) { break }
+            }
+            XCTAssertGreaterThan(content.frame.height, scroll.contentSize.height)
+            XCTAssertEqual(content.frame.width > scroll.contentSize.width + 1, width == 420)
+            XCTAssertEqual(scroll.hasHorizontalScroller && scroll.horizontalScroller?.isHidden == false, width == 420)
+        }
+    }
+
+    @MainActor
     func testReopeningStandaloneFileRestoresAnnotationPane() async throws {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Read.md")

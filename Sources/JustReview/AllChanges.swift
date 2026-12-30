@@ -98,17 +98,17 @@ struct AllChangesView: View {
         let maxLine = files.map(\.diff.maxLineNumber).max() ?? 0
         let gutter = LineNumber.gutter(maxLine: maxLine, digitWidth: column, visible: showLineNumbers)
         let lineMode: DiffLineMode = wrapLines ? .wrap : (mode == .split ? .truncate : .scroll)
-        let maxColumns = files.map(\.diff.maxColumns).max() ?? 0
+        let maxColumns = files.longestCodeLine(excluding: collapsed.value)
         // Blame column: for every file, so the code lines up (empty for files not at HEAD).
         let blameWidth: CGFloat? = showBlame ? (size * 15).rounded() : nil
         let contentWidth = (blameWidth ?? 0) + gutter * 2 + 16 + column + CGFloat(maxColumns) * column + 16
-        let scrollsSideways = lineMode == .scroll
 
         // The divider keeps the scroll view off the window's top edge; touching it, AppKit lets
         // the content scroll under the (transparent) toolbar.
         return VStack(spacing: 0) {
             Divider()
             GeometryReader { viewport in
+                let scrollsSideways = lineMode.scrollsSideways(contentWidth: contentWidth, viewportWidth: viewport.size.width)
                 ScrollViewReader { proxy in
                     ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
                         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -134,13 +134,13 @@ struct AllChangesView: View {
                         .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
                             in: viewport.size.width, gutter: gutter, layout: mode, blame: blameWidth,
                             fullWidth: fullWidthMarkdown))
-                        .frame(width: scrollsSideways ? max(viewport.size.width, contentWidth) : nil,
+                        .frame(width: scrollsSideways ? contentWidth : nil,
                                alignment: .topLeading)
                     }
                     .defaultScrollAnchor(.topLeading)
                     // Only the horizontal offset: vertical scrolling shouldn't redraw anything.
                     .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
-                        if scrollsSideways { scrollX.value = x }
+                        scrollX.value = scrollsSideways ? x : 0
                     }
                     .background { UnmarkOnEscape(model: model) }
                     .id("\(mode.rawValue)|\(wrapLines)") // back to the top on mode/wrap change

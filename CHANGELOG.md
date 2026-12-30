@@ -29,6 +29,7 @@ All notable changes to JustReview. The format follows
 
 ### Fixed
 
+- Code views no longer scroll sideways just to accommodate the vertical scrollbar.
 - Scrolling a standalone document no longer draws sharp text over the toolbar title.
 - The View menu now has a single separator below Refresh.
 
