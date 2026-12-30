@@ -1,47 +1,43 @@
 import AppKit
 import SwiftUI
 
-/// Scene value of a repository window: the repository, the file to show first, and whether the
-/// window shows just that file's diff ("Open in New Window"). `id` keeps windows distinct.
+/// A file opened from a sidebar keeps that window's context (diff and annotations).
 struct RepoTab: Codable, Hashable {
-    var root: String
+    let target: OpenTarget
     var file: String?
-    /// Opened on its own to show just the diff (no file list, no annotations pane).
-    var standalone = false
     var id = UUID()
+    var standalone: Bool { file != nil || target.isFile }
 }
 
-/// One per window: what repo it shows and how to reach it.
+/// One per window: what it shows and how to reach it.
 @MainActor
 final class WindowHandle: ObservableObject {
-    /// Repository root shown by the window (nil = empty window).
+    /// Path of the opened item (nil for an empty window).
     var path: String?
     /// Whether the window shows the file list and annotations pane (false: just one file's diff).
     @Published var showsChrome = true
     weak var window: NSWindow?
-    /// Points the window at a repository (sets the window's scene value).
-    var adopt: (String) -> Void = { _ in }
+    /// Sets the window’s scene value.
+    var adopt: (RepoTab) -> Void = { _ in }
 }
 
-/// Routes "open this repository" requests (from `jrev`, Finder/Dock, ⌘O, drag & drop) to windows:
-/// a window already showing the repo is brought to the front, otherwise an empty window takes it,
-/// otherwise a new window opens. One window per repository.
+/// Routes requests from jrev, Finder, the Dock, ⌘O and drag & drop.
 @MainActor
 final class WindowRouter {
     static let shared = WindowRouter()
 
     private var handles: [WindowHandle] = []
-    /// Repository of the repository window that was last active (Settings shows its settings).
-    private(set) var lastActiveRepository: String?
+    /// The most recently active item for the annotation settings.
+    private(set) var lastActiveItem: String?
 
-    /// Repositories shown in windows, in the order they were opened.
-    var openRepositories: [String] {
+    /// Annotation contexts in the order they were opened.
+    var openItems: [String] {
         var seen = Set<String>()
         return handles.compactMap(\.path).filter { seen.insert($0).inserted }
     }
 
     func windowBecameKey(_ handle: WindowHandle) {
-        if let path = handle.path { lastActiveRepository = path }
+        if let path = handle.path { lastActiveItem = path }
     }
     private var openWindow: OpenWindowAction?
     private var pending: [(URL, WindowHandle?)] = []
@@ -58,6 +54,7 @@ final class WindowRouter {
     }
 
     func unregister(_ handle: WindowHandle) {
+        handle.adopt = { _ in }
         handles.removeAll { $0 === handle }
     }
 
@@ -70,41 +67,38 @@ final class WindowRouter {
             return
         }
         Task {
-            let root: URL
             do {
-                root = try await Task.detached { try Git.toplevel(for: url) }.value
+                let target = try await Task.detached { try OpenTarget.resolve(url) }.value
+                route(target, preferring: preferring)
             } catch {
-                Self.alert("Can’t open repository", error.localizedDescription)
-                return
+                Self.alert("Can’t open “\(url.lastPathComponent)”", error.localizedDescription)
             }
-            route(root.path, preferring: preferring)
         }
     }
 
-    func chooseRepository(preferring: WindowHandle? = nil) {
+    func chooseItem(preferring: WindowHandle? = nil) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Open"
-        panel.message = "Choose a git repository"
         if panel.runModal() == .OK, let url = panel.url {
             open(url, preferring: preferring)
         }
     }
 
-    private func route(_ root: String, preferring: WindowHandle?) {
-        if let existing = handles.first(where: { $0.path == root && $0.showsChrome })
-            ?? handles.first(where: { $0.path == root }) {
+    private func route(_ target: OpenTarget, preferring: WindowHandle?) {
+        // A separate diff window must not intercept a request to open the full repository.
+        if let existing = handles.first(where: { $0.path == target.url.path && ($0.showsChrome || target.isFile) }) {
             focus(existing)
-        } else if let preferring, preferring.path == nil {
-            preferring.adopt(root)
-            focus(preferring)
-        } else if let empty = handles.first(where: { $0.path == nil }) {
-            empty.adopt(root)
+            return
+        }
+        let tab = RepoTab(target: target)
+        if let empty = (preferring?.path == nil ? preferring : nil) ?? handles.first(where: { $0.path == nil }) {
+            empty.adopt(tab)
+            lastActiveItem = target.url.path
             focus(empty)
         } else {
-            openWindow?(value: RepoTab(root: root))
+            openWindow?(value: tab)
         }
     }
 
@@ -123,14 +117,15 @@ final class WindowRouter {
             if let existing = handles.first(where: { $0 !== handle && $0.path == root && $0.showsChrome }) {
                 focus(existing)
             } else {
-                handle.adopt(root)
+                handle.adopt(RepoTab(target: .repository(URL(fileURLWithPath: root))))
+                lastActiveItem = root
             }
         }
     }
 
     /// Opens one file's diff in a window of its own (⌥-click, Open in New Window).
-    func openFileWindow(root: URL, file: String) {
-        openWindow?(value: RepoTab(root: root.path, file: file, standalone: true))
+    func openFileWindow(in target: OpenTarget, file: String) {
+        openWindow?(value: RepoTab(target: target, file: file))
     }
 
     /// Called once a window shows a repository: the repository's main window gets its last
@@ -138,8 +133,8 @@ final class WindowRouter {
     func windowOpened(_ window: NSWindow, tab: RepoTab) {
         window.tabbingMode = .disallowed
         if !tab.standalone,
-           !handles.contains(where: { $0.path == tab.root && $0.showsChrome && $0.window != nil && $0.window !== window }) {
-            restoreFrame(window, root: tab.root)
+           !handles.contains(where: { $0.path == tab.target.url.path && $0.showsChrome && $0.window != nil && $0.window !== window }) {
+            restoreFrame(window, root: tab.target.url.path)
         }
     }
 
@@ -212,7 +207,7 @@ struct WindowReader: NSViewRepresentable {
     }
 }
 
-/// A repository window: owns its model and keeps the router informed.
+/// A document window: owns its model and keeps the router informed.
 struct RepoWindow: View {
     private func saveFrame(_ note: Notification) {
         guard let window = note.object as? NSWindow, window === handle.window else { return }
@@ -227,11 +222,11 @@ struct RepoWindow: View {
 
     var body: some View {
         ContentView(model: model, handle: handle, showsChrome: handle.showsChrome)
-            .frame(minWidth: 800, minHeight: 500)
+            .frame(minWidth: tab?.standalone == true ? 420 : 800, minHeight: 500)
             .background(WindowReader { window in
                 handle.window = window
-                if let window, let tab, tabbedFor.value != tab.root {
-                    tabbedFor.value = tab.root
+                if let window, let tab, tabbedFor.value != tab.target.url.path {
+                    tabbedFor.value = tab.target.url.path
                     WindowRouter.shared.windowOpened(window, tab: tab)
                 }
             })
@@ -240,18 +235,17 @@ struct RepoWindow: View {
             .backForwardGestures(model: model, handle: handle)
             .annotationEditorEvents(model: model, handle: handle)
             .onAppear {
-                handle.path = tab?.root
+                handle.path = tab?.target.url.path
                 handle.showsChrome = !(tab?.standalone ?? false)
-                handle.adopt = { root in
-                    // A window that switches to another worktree stays where it is; an empty
-                    // one gets the repository's last size and position (see `windowOpened`).
-                    if tab != nil { tabbedFor.value = root }
-                    tab = RepoTab(root: root)
+                handle.adopt = { next in
+                    if tab != nil { tabbedFor.value = next.target.url.path }
+                    handle.path = next.target.url.path
+                    handle.showsChrome = !next.standalone
+                    tab = next
                 }
                 WindowRouter.shared.register(handle, openWindow: openWindow)
             }
             .onDisappear { WindowRouter.shared.unregister(handle) }
-            .onChange(of: tab) { handle.path = tab?.root }
             // Remember the main window's size and position for its repository.
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMoveNotification)) { saveFrame($0) }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { saveFrame($0) }
@@ -261,14 +255,15 @@ struct RepoWindow: View {
                     WindowRouter.shared.windowBecameKey(handle)
                 }
             }
-            // Folders opened from outside (jrev → `open -a JustReview <dir>`, Finder, Dock) are
+            // Items opened from outside (jrev, Finder, Dock) are
             // delivered to an existing window instead of spawning one; SwiftUI only creates a
             // window when none exists. The router then focuses/reuses/opens the right window.
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .onOpenURL { url in WindowRouter.shared.open(url, preferring: handle) }
-            .task(id: tab?.root) {
+            .task(id: tab) {
                 guard let tab else { return }
-                await model.open(URL(fileURLWithPath: tab.root), reportErrors: true, select: tab.file)
+                RecentRepositories.shared.note(tab.target.url)
+                await model.open(tab.target, select: tab.file)
             }
     }
 }

@@ -228,7 +228,7 @@ private struct AnnotationSettings: View {
         } content: {
             if let selected = repository.value {
                 Section {
-                    Picker("Repository", selection: Binding(get: { selected }, set: { show($0) })) {
+                    Picker("File or Folder", selection: Binding(get: { selected }, set: { show($0) })) {
                         ForEach(repositories.value, id: \.self) { path in
                             Text((path as NSString).lastPathComponent).tag(path)
                         }
@@ -275,7 +275,7 @@ private struct AnnotationSettings: View {
                 }
             } else {
                 Section {
-                    Text("Open a repository to give its annotations instructions.")
+                    Text("Open a file or folder to give its annotations instructions.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -299,10 +299,10 @@ private struct AnnotationSettings: View {
 
     private func reload() {
         let router = WindowRouter.shared
-        let open = router.openRepositories
+        let open = router.openItems
         repositories.value = (open + CopyPreamble.repositories.filter { !open.contains($0) })
             .sorted { ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent) == .orderedAscending }
-        show(router.lastActiveRepository.flatMap { repositories.value.contains($0) ? $0 : nil }
+        show(router.lastActiveItem.flatMap { repositories.value.contains($0) ? $0 : nil }
              ?? repository.value.flatMap { repositories.value.contains($0) ? $0 : nil }
              ?? repositories.value.first)
     }

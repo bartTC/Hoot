@@ -40,13 +40,11 @@ struct HistoryListView: View {
             ToolbarItemGroup {
                 Spacer()
                 WorktreeMenu(model: model, handle: handle)
-                OpenRepositoryButton(handle: handle)
+                OpenItemButton(handle: handle)
             }
         }
         .overlay {
-            if model.root == nil {
-                NoRepositoryView(handle: handle)
-            } else if model.historyLoaded && model.commits.isEmpty {
+            if model.historyLoaded && model.commits.isEmpty {
                 ContentUnavailableView("No Commits", systemImage: "clock",
                                        description: Text("This repository has no commits yet."))
             }

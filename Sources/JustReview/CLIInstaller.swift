@@ -40,7 +40,7 @@ enum CLIInstaller {
             }
         }
         alert("Command line tool installed",
-              "You can now run “jrev” in a repository to review it, or “jrev <path>”.")
+              "Run “jrev” to open the current folder, or “jrev <path>” to open a file or folder.")
     }
 
     private static func quoted(_ s: String) -> String {

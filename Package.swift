@@ -38,6 +38,11 @@ let package = Package(
             path: "Sources/JustReview",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .testTarget(
+            name: "JustReviewTests",
+            dependencies: ["JustReview"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         /// Tree-sitter based syntax highlighting (UI-independent).
         .target(
             name: "Syntax",

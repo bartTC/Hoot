@@ -60,7 +60,19 @@ extension Array {
 
 @MainActor
 final class RepoModel: ObservableObject {
-    @Published private(set) var root: URL?
+    @Published private(set) var target: OpenTarget?
+    var isRepository: Bool { target?.isRepository == true }
+    /// Base for relative file names and Markdown images. A direct file has its own annotation
+    /// store and recent item, even if its parent is an open repository.
+    var root: URL? {
+        guard let target else { return nil }
+        return target.isFile ? target.url.deletingLastPathComponent() : target.url
+    }
+    @Published private(set) var folderTree: [FileTreeNode]?
+    private var expandedFolders = Set<String>()
+    @Published private(set) var documentError: String?
+    @Published private(set) var imageRevision: Date?
+
     @Published private(set) var branch = ""
     /// The repository's working trees (`git worktree`), the main one first; the worktree menu
     /// switches between them.
@@ -120,6 +132,7 @@ final class RepoModel: ObservableObject {
             // An editor left open in the file shown before is saved, like by a click elsewhere.
             if let open = editing?.note, open.path != selection { saveEditing() }
             mark = nil
+            if let selection, folderTree != nil { revealFolders(for: selection) }
             loadDiff()
             noteLocationChange()
         }
@@ -131,6 +144,9 @@ final class RepoModel: ObservableObject {
     private var tabSelection: [SidebarTab: String] = [:]
     /// The window shows one file only, without the file list (a file opened in its own window).
     private var isFileWindow = false
+    var hasAnnotationsPane: Bool {
+        !isFileWindow && sidebarTab != .history && (isRepository || !annotations.isEmpty)
+    }
 
     /// The Changes tab shows one of the changes: when the shown file stops being one (reverted,
     /// committed), the first change is shown instead, so the shown file is always the selected
@@ -146,7 +162,7 @@ final class RepoModel: ObservableObject {
     /// Changes, Files (every file, unchanged ones too) or History.
     @Published var sidebarTab = SidebarTab.initial {
         didSet {
-            guard oldValue != sidebarTab else { return }
+            guard isRepository, oldValue != sidebarTab else { return }
             UserDefaults.standard.set(sidebarTab.rawValue, forKey: "sidebarTab")
             mark = nil
             // Each file tab shows its own file again; Changes starts with the first change,
@@ -207,7 +223,7 @@ final class RepoModel: ObservableObject {
     fileprivate var locationRecordScheduled = false
 
     func loadHistory() async {
-        guard let root else { return }
+        guard isRepository, let root else { return }
         let limit = historyLimit
         let commits = (try? await Task.detached { try Git.log(in: root, limit: limit) }.value) ?? []
         guard root == self.root else { return }
@@ -227,6 +243,10 @@ final class RepoModel: ObservableObject {
     private var watcher: FileWatcher?
 
     var repoName: String { root?.lastPathComponent ?? "JustReview" }
+    var toolbarTitle: String {
+        if isFileWindow, !isRepository, let selection { return (selection as NSString).lastPathComponent }
+        return repoName
+    }
 
     /// Whether the window shows this worktree.
     func isCurrent(_ worktree: Worktree) -> Bool {
@@ -237,9 +257,9 @@ final class RepoModel: ObservableObject {
 
     // MARK: Navigation
 
-    /// Shows the next/previous changed file (in list order) and lands on its first or last change.
+    /// Step through changed files in a repository or visible files in a plain folder.
     func selectAdjacentFile(forward: Bool, landOn anchor: ChangeJump.Anchor = .first) {
-        let files = changes.map(\.path)
+        let files = folderTree?.flatMap(\.filePaths) ?? changes.map(\.path)
         let target: String?
         if let selection, let i = files.firstIndex(of: selection) {
             target = forward ? files[safe: i + 1] : files[safe: i - 1]
@@ -250,7 +270,7 @@ final class RepoModel: ObservableObject {
             target = forward ? files.first : files.last
         }
         guard let target else { NSSound.beep(); return }
-        pendingChangeAnchor = anchor
+        pendingChangeAnchor = isRepository ? anchor : nil
         selection = target
     }
 
@@ -263,43 +283,62 @@ final class RepoModel: ObservableObject {
 
     // MARK: Opening
 
-    /// - Parameter select: file to show first (otherwise the first change).
-    @discardableResult
-    func open(_ url: URL, reportErrors: Bool, select: String? = nil) async -> Bool {
-        do {
-            let top = try await Task.detached { try Git.toplevel(for: url) }.value
-            root = top
-            RecentRepositories.shared.note(top)
-            error = nil
-            backForward = []
-            backForwardIndex = -1
-            editing = nil
-            mark = nil
-            unfoldedMarkdown = [:]
-            changes = []
-            unchanged = []
-            rendered = nil
-            allChanges = nil
-            didInitialSelection = false
-            tabSelection = [:]
-            isFileWindow = select != nil
-            selection = select
-            commits = []
-            historyLoaded = false
-            historyLimit = 500
-            selectedCommit = nil
-            let store = AnnotationStore.shared(for: top)
-            annotationStore = store
-            annotationSubscription = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
-            watcher = FileWatcher(root: top) { [weak self] in
-                Task { await self?.refresh() }
-            }
-            await refresh()
-            return true
-        } catch {
-            if reportErrors { self.error = error.localizedDescription }
-            return false
+    func open(_ target: OpenTarget, select: String? = nil) async {
+        self.target = target
+        error = nil
+        backForward = []
+        backForwardIndex = -1
+        editing = nil
+        mark = nil
+        unfoldedMarkdown = [:]
+        changes = []
+        unchanged = []
+        rendered = nil
+        allChanges = nil
+        branch = ""
+        worktrees = []
+        didInitialSelection = false
+        tabSelection = [:]
+        isFileWindow = target.isFile || select != nil
+        expandedFolders = []
+        folderTree = !isRepository && !isFileWindow ? [] : nil
+        if !isRepository { sidebarTab = .files }
+        commits = []
+        historyLoaded = false
+        historyLimit = 500
+        selectedCommit = nil
+        let store = AnnotationStore.shared(for: target.url)
+        annotationStore = store
+        annotationSubscription = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        selection = target.isFile ? target.url.lastPathComponent : select
+        guard let root else { return }
+        watcher = FileWatcher(root: root, file: isFileWindow && !isRepository ? selection : nil) { [weak self] in
+            Task { await self?.refresh() }
         }
+        if isFileWindow && !isRepository {
+            // Setting the selection above already started rendering this file.
+            await validateAnnotations(changes: [], root: root)
+        } else {
+            await refresh()
+        }
+    }
+
+    /// The folder browser only reads unfolded directories, including ancestors of a file
+    /// selected via Back, Forward or an annotation.
+    func setExpanded(_ path: String, _ expanded: Bool) {
+        guard folderTree != nil else { return }
+        if expanded { expandedFolders.insert(path) } else { expandedFolders.remove(path) }
+        Task { await refresh() }
+    }
+
+    private func revealFolders(for path: String) {
+        var parent = (path as NSString).deletingLastPathComponent
+        var changed = false
+        while !parent.isEmpty && parent != "/" {
+            if expandedFolders.insert(parent).inserted { changed = true }
+            parent = (parent as NSString).deletingLastPathComponent
+        }
+        if changed { Task { await refresh() } }
     }
 
     // MARK: Refresh
@@ -318,6 +357,22 @@ final class RepoModel: ObservableObject {
 
     private func refreshOnce() async {
         guard let root else { return }
+        if !isRepository {
+            if folderTree != nil {
+                let expanded = expandedFolders
+                do {
+                    let tree = try await Task.detached { try FileTree.read(root, expanded: expanded) }.value
+                    guard root == self.root, expandedFolders == expanded else { return }
+                    if folderTree != tree { folderTree = tree }
+                    if let selection, !FileActions.exists(selection, in: root) { self.selection = nil }
+                } catch {
+                    self.error = error.localizedDescription
+                }
+            }
+            loadDiff()
+            await validateAnnotations(changes: [], root: root)
+            return
+        }
         do {
             let showAll = sidebarTab == .files
             let (changes, unchanged, branch, worktrees) = try await Task.detached {
@@ -449,11 +504,13 @@ final class RepoModel: ObservableObject {
         loadBlame()
         diffGeneration += 1
         let generation = diffGeneration
+        if documentError != nil { documentError = nil }
         guard let root, let change = selectedChange else {
             rendered = nil
             return
         }
         let previous = rendered
+        let document = change.isUnchanged
         let tabWidth = FontPrefs.currentTabWidth
         let syntaxEnabled = UserDefaults.standard.object(forKey: "syntaxHighlighting") as? Bool ?? true
         // Rendered Markdown is the whole file (a section of it can't be rendered on its own).
@@ -466,21 +523,42 @@ final class RepoModel: ObservableObject {
         let styledScopes = ThemeStore.shared.theme(named: ThemePrefs.name(dark: false)).syntaxScopes
             .union(ThemeStore.shared.theme(named: ThemePrefs.name(dark: true)).syntaxScopes)
         Task {
+            let contents: FileContents?
+            do {
+                contents = document ? try await Task.detached {
+                    try FileContents(root.appendingPathComponent(change.path))
+                }.value : nil
+            } catch {
+                guard generation == diffGeneration else { return }
+                documentError = error.localizedDescription
+                rendered = nil
+                return
+            }
+            guard generation == diffGeneration else { return }
+            if let contents, contents.text == nil, imageRevision != contents.modified {
+                imageRevision = contents.modified
+            }
             let result = await Task.detached { () -> RenderedDiff? in
-                let raw = (try? Git.diff(for: change, in: root, context: context)) ?? ""
+                let raw = contents?.raw ?? (try? Git.diff(for: change, in: root, context: context)) ?? ""
                 // Unchanged since last time: keep the current rows (cheap refresh-on-focus).
                 if previous?.changeID == change.id, previous?.rawText == raw,
                    previous?.tabWidth == tabWidth, previous?.syntaxEnabled == syntaxEnabled,
                    previous?.themeName == theme.name, previous?.markdownRequested == wantsMarkdown { return nil }
                 let styler = ThemeStyler(theme: theme)
+                func currentText() -> String? {
+                    if let contents { return contents.text }
+                    return Self.newText(of: change, in: root)
+                }
                 if wantsMarkdown {
                     let setup = MarkdownSetup(tabWidth: tabWidth, syntaxEnabled: syntaxEnabled, styler: styler,
                                               dark: isDark, styledScopes: styledScopes)
                     if let diff = Self.renderedMarkdown(raw, change: change, setup: setup,
                                                         old: { Self.oldText(of: change, in: root) },
-                                                        new: { Self.newText(of: change, in: root) }) { return diff }
+                                                        new: currentText) { return diff }
                 }
-                let syntax = syntaxEnabled ? Self.syntax(for: change, in: root, styledScopes: styledScopes) : .none
+                let syntax = syntaxEnabled ? Self.syntax(path: change.path, styledScopes: styledScopes,
+                    old: { Self.oldText(of: change, in: root) },
+                    new: currentText) : .none
                 var diff = DiffRenderer.render(raw, changeID: change.id, tabWidth: tabWidth,
                                                showHunkHeaders: !change.isUnchanged && context != DiffContext.wholeFile,
                                                syntax: syntax, syntaxEnabled: syntaxEnabled,
@@ -532,7 +610,7 @@ extension RepoModel {
     /// Renders every changed file for the one-page view. Files whose diff is the same as last
     /// time keep their rows, and nothing is published when no file changed (cheap refreshes).
     fileprivate func loadAllChanges() {
-        guard wantsAllChanges, let root else { return }
+        guard isRepository, wantsAllChanges, let root else { return }
         allChangesGeneration += 1
         let generation = allChangesGeneration
         let changes = self.changes
@@ -731,7 +809,7 @@ extension RepoModel {
         loadAllBlame()
         blameGeneration += 1
         let generation = blameGeneration
-        guard UserDefaults.standard.bool(forKey: Self.showBlameKey), let root, let change = selectedChange,
+        guard isRepository, UserDefaults.standard.bool(forKey: Self.showBlameKey), let root, let change = selectedChange,
               change.hasBase else {
             blame = nil
             return

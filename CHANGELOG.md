@@ -6,6 +6,13 @@ All notable changes to JustReview. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Open a file or folder with ⌘O, Finder, drag and drop or `jrev`. A file opens in its own
+  window without a sidebar, showing the whole document even when it has uncommitted changes.
+  A folder shows a file tree. Only a Git repository’s root shows Changes, Files and History.
+  Search, annotations and live updates work in all three views.
+
 ### Changed
 
 - A night owl with a red minus and a green plus for eyes replaces the three stars on the app icon.

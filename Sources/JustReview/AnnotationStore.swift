@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Annotations of one repository, shared by every window showing it (main window and standalone
+/// Annotations of an opened item, shared by every window showing it (main window and standalone
 /// file windows). Kept in files in the app's folder — never in the repository — so other tools
 /// can use them (see `directory(for:)`):
 /// - `annotations.json`: the annotations, with a copy of the repository's instructions (set in
@@ -11,12 +11,13 @@ import Foundation
 ///   written whenever they change; gone while there are none.
 @MainActor
 final class AnnotationStore: ObservableObject {
-    private static var stores: [String: AnnotationStore] = [:]
+    // Reading many documents must not keep a watcher running for each closed window.
+    private static let stores = NSMapTable<NSString, AnnotationStore>.strongToWeakObjects()
 
     static func shared(for root: URL) -> AnnotationStore {
-        if let store = stores[root.path] { return store }
+        if let store = stores.object(forKey: root.path as NSString) { return store }
         let store = AnnotationStore(root: root)
-        stores[root.path] = store
+        stores.setObject(store, forKey: root.path as NSString)
         return store
     }
 
@@ -92,8 +93,11 @@ final class AnnotationStore: ObservableObject {
 
     /// The repository's instructions changed: annotations.md starts with them.
     static func instructionsChanged(for root: String) {
-        stores[root]?.writeJSON()
-        stores[root]?.writeMarkdown()
+        guard FileManager.default.fileExists(atPath: jsonURL(for: root).path) else { return }
+        let store = shared(for: URL(fileURLWithPath: root))
+        guard !store.annotations.isEmpty else { return }
+        store.writeJSON()
+        store.writeMarkdown()
     }
 
     /// Annotations as last saved: nil when the file is missing or unreadable.

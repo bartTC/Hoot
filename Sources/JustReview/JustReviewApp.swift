@@ -40,7 +40,7 @@ struct JustReviewApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        // One window per repository; the window's value is the repo root path.
+        // One window per opened item, plus separate file previews.
         WindowGroup("JustReview", id: "repo", for: RepoTab.self) { $tab in
             RepoWindow(tab: $tab)
         }
@@ -103,7 +103,7 @@ struct AppCommands: Commands {
             // A window without a repository (the window group's value stays nil).
             Button("New Window") { openWindow(id: "repo") }
                 .keyboardShortcut("n")
-            Button("Open Repository…") { WindowRouter.shared.chooseRepository(preferring: handle) }
+            Button("Open…") { WindowRouter.shared.chooseItem(preferring: handle) }
                 .keyboardShortcut("o")
             RecentRepositoriesMenu(handle: handle)
             if let model, let handle, handle.showsChrome, !model.worktrees.isEmpty {
@@ -133,33 +133,38 @@ struct AppCommands: Commands {
         }
         CommandGroup(replacing: .printItem) {}
         CommandGroup(before: .toolbar) {
-            Button("Stacked") { mode = .unified }
-                .keyboardShortcut("1")
-            Button("Side by Side") { mode = .split }
-                .keyboardShortcut("2")
-            Toggle("Show All Changes", isOn: $showAllChanges)
-                .keyboardShortcut("a", modifiers: [.shift, .command])
-                .disabled(handle?.showsChrome == false || model?.sidebarTab != .changes)
+            if model?.isRepository == true {
+                Button("Stacked") { mode = .unified }
+                    .keyboardShortcut("1")
+                Button("Side by Side") { mode = .split }
+                    .keyboardShortcut("2")
+                Toggle("Show All Changes", isOn: $showAllChanges)
+                    .keyboardShortcut("a", modifiers: [.shift, .command])
+                    .disabled(handle?.showsChrome == false || model?.sidebarTab != .changes)
+            }
             Toggle("Render Markdown", isOn: $renderMarkdown)
                 .keyboardShortcut("m", modifiers: [.shift, .command])
             Toggle("Wrap Lines", isOn: $wrapLines)
                 .keyboardShortcut("z", modifiers: .option)
                 .disabled(rendersMarkdownAlone)
-            Toggle("Show Blame", isOn: $showBlame)
-                .keyboardShortcut("b", modifiers: [.option, .command])
-                .disabled(rendersMarkdownAlone)
-            Picker("Context Lines", selection: $contextLines) {
-                ForEach(DiffContext.lineChoices, id: \.self) { Text("\($0) Lines").tag($0) }
+            if model?.isRepository == true {
+                Toggle("Show Blame", isOn: $showBlame)
+                    .keyboardShortcut("b", modifiers: [.option, .command])
+                    .disabled(rendersMarkdownAlone)
+                Picker("Context Lines", selection: $contextLines) {
+                    ForEach(DiffContext.lineChoices, id: \.self) { Text("\($0) Lines").tag($0) }
+                    Divider()
+                    Text("Whole File").tag(DiffContext.wholeFile)
+                }
                 Divider()
-                Text("Whole File").tag(DiffContext.wholeFile)
+                sidebarTabButton(.changes, key: "1")
+                sidebarTabButton(.files, key: "2")
+                sidebarTabButton(.history, key: "3")
             }
-            Divider()
-            sidebarTabButton(.changes, key: "1")
-            sidebarTabButton(.files, key: "2")
-            sidebarTabButton(.history, key: "3")
             Toggle("Show Annotations", isOn: Binding(get: { !annotationsCollapsed },
                                                      set: { annotationsCollapsed = !$0 }))
                 .keyboardShortcut("a", modifiers: [.command, .option])
+                .disabled(model?.hasAnnotationsPane != true)
             Divider()
             Button("Refresh") { Task { await model?.refresh() } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
@@ -175,13 +180,15 @@ struct AppCommands: Commands {
                 .keyboardShortcut("]")
                 .disabled(handle?.showsChrome == false || !(model?.canGoForward ?? false))
             Divider()
-            Button("Next Change") { model?.changeJump = ChangeJump(forward: true) }
-                .keyboardShortcut(.downArrow, modifiers: [.option, .command])
-                .disabled(inHistory)
-            Button("Previous Change") { model?.changeJump = ChangeJump(forward: false) }
-                .keyboardShortcut(.upArrow, modifiers: [.option, .command])
-                .disabled(inHistory)
-            Divider()
+            if model?.isRepository == true {
+                Button("Next Change") { model?.changeJump = ChangeJump(forward: true) }
+                    .keyboardShortcut(.downArrow, modifiers: [.option, .command])
+                    .disabled(inHistory)
+                Button("Previous Change") { model?.changeJump = ChangeJump(forward: false) }
+                    .keyboardShortcut(.upArrow, modifiers: [.option, .command])
+                    .disabled(inHistory)
+                Divider()
+            }
             Button("Next File") { model?.selectAdjacentFile(forward: true) }
                 .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
                 .disabled(handle?.showsChrome == false || inHistory)

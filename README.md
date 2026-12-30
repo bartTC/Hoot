@@ -1,7 +1,7 @@
 # JustReview
 
-A macOS app for reviewing the changes in a git repository and writing review annotations for the LLM
-of your choice.
+A macOS app for reviewing Git changes, reading Markdown and annotating files for the LLM of
+your choice.
 
 **[Download the latest release](https://github.com/bartTC/JustReview/releases/latest)** for
 macOS 15 or later on Apple Silicon.
@@ -17,6 +17,21 @@ macOS 15 or later on Apple Silicon.
     <td align="center"><a href="docs/screenshot-markdown-preview.png"><img src="docs/screenshot-markdown-preview.png" width="130" alt="An unchanged Markdown file, rendered whole, with a table, a code block and a list"></a><br><sub>Markdown preview</sub></td>
   </tr>
 </table>
+
+## Opening files and folders
+
+Choose File → Open… (⌘O), drop an item onto the window or Dock icon, or use `jrev`.
+
+- **File** — read the whole file in its own window without a sidebar. This includes files with
+  uncommitted changes. Use ⇧⌘M to switch between rendered Markdown and source.
+- **Folder** — browse the file tree. Opening a subfolder such as `docs/` shows only that folder.
+  Subfolders load as you expand them. Hidden items, packages and symbolic links are skipped.
+- **Git repository root** — review changes with the Changes, Files and History tabs. Use
+  ⌥-click in the sidebar to see a file’s diff in a separate window.
+
+Search, annotations and live updates work in all three views. Annotations belong to the item
+you opened. A directly opened file keeps its own notes, separate from reviews of its parent
+folder or repository. A window opened with ⌥-click shares the sidebar’s notes.
 
 ## Features
 
@@ -63,7 +78,7 @@ macOS 15 or later on Apple Silicon.
   the annotations themselves, plus a copy of the instructions: changes to the annotations show
   up in the app, and deleting the file clears them.
 - **History:** browse the commits and read each one's changes, every file in one view.
-- **Open Recent:** the repositories you reviewed lately are in the File menu and the Dock
+- **Open Recent:** recently opened files, folders and repositories are in the File menu and the Dock
   icon's menu.
 - **Worktrees:** in a repository with several git worktrees, switch between them with one
   click, in the same window.
@@ -72,7 +87,7 @@ macOS 15 or later on Apple Silicon.
   Swift, YAML, Markdown and TOML.
 - **Themes:** every [Helix](https://docs.helix-editor.com/themes.html) theme is included. Pick
   one for light mode and one for dark mode, or add your own.
-- **Live:** the diff updates as files change on disk.
+- **Live:** the view updates as files change on disk.
 - **Native macOS:** one window per repository, open any file's diff in its own window, light
   and dark mode.
 
@@ -88,8 +103,10 @@ Download `JustReview-x.y.z.zip` from the
 
 Choose **JustReview → Install Command Line Tool…** to get the `jrev` command:
 
-    jrev                      # review the repository in the current directory
-    jrev ~/code/project       # or any other one
+    jrev                      # open the current directory
+    jrev ~/code/project       # review a Git repository
+    jrev docs/                # browse just this folder
+    jrev README.md            # read a single file
 
 ## Keyboard shortcuts
 
@@ -113,8 +130,8 @@ Choose **JustReview → Install Command Line Tool…** to get the `jrev` command
 | Return | Save the annotation being written (⇧Return for a new line) |
 | Esc | Cancel the annotation being written, or unmark lines |
 | ⌘R | Clear annotations |
-| ⌘N | New window without a repository |
-| ⌘O | Open a repository |
+| ⌘N | New empty window |
+| ⌘O | Open a file, folder or Git repository |
 | ⌥⌘O, or double-click in the file list | Open the file in its default app |
 
 ## License

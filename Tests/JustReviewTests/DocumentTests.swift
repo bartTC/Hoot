@@ -1,0 +1,174 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import JustReview
+
+final class DocumentTests: XCTestCase {
+    private let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+
+    override func setUpWithError() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: root)
+    }
+
+    func testOpeningARepositoryAndItemsInsideIt() throws {
+        let git = Process()
+        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        git.arguments = ["init", "--quiet", root.path]
+        try git.run()
+        git.waitUntilExit()
+        XCTAssertEqual(git.terminationStatus, 0)
+        let docs = root.appendingPathComponent("docs", isDirectory: true)
+        try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+        let file = docs.appendingPathComponent("Read me.md")
+        try "# Heading".write(to: file, atomically: true, encoding: .utf8)
+
+        let repo = try OpenTarget.resolve(root)
+        XCTAssertTrue(repo.isRepository)
+        XCTAssertFalse(RepoTab(target: repo).standalone)
+        XCTAssertEqual(try OpenTarget.resolve(docs), .folder(docs))
+        XCTAssertEqual(try OpenTarget.resolve(file), .file(file))
+        XCTAssertTrue(RepoTab(target: .file(file)).standalone)
+        XCTAssertTrue(RepoTab(target: repo, file: "docs/Read me.md").standalone)
+        XCTAssertThrowsError(try OpenTarget.resolve(root.appendingPathComponent("missing")))
+    }
+
+    func testBrowsingOnlyExpandedFolders() throws {
+        let docs = root.appendingPathComponent("docs")
+        try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: docs.appendingPathComponent("loop"), withDestinationURL: root)
+        for name in ["docs/page10.md", "docs/page2.md", ".hidden", "cover.png"] {
+            try Data().write(to: root.appendingPathComponent(name))
+        }
+        XCTAssertEqual(try OpenTarget.resolve(root), .folder(root))
+        let folded = try FileTree.read(root, expanded: [])
+        XCTAssertEqual(folded.map(\.name), ["docs", "cover.png"])
+        XCTAssertTrue(folded[0].children.isEmpty)
+        let expanded = try FileTree.read(root, expanded: ["docs"])
+        XCTAssertEqual(expanded.flatMap(\.filePaths), ["docs/page2.md", "docs/page10.md", "cover.png"])
+    }
+
+    func testMarkdownIsCompleteEvenWithZeroContext() throws {
+        let file = root.appendingPathComponent("Notes.md")
+        try "# Heading\n\nA paragraph\n\nLast paragraph".write(to: file, atomically: true, encoding: .utf8)
+        let contents = try FileContents(file)
+        let lines = DiffParser.lineTexts(DiffParser.parse(contents.raw))
+        let document = try XCTUnwrap(MarkdownRenderer.document(raw: contents.raw, old: nil, new: contents.text,
+            lineTexts: lines, style: .init(tabWidth: 4, dark: false)))
+        XCTAssertEqual(document.rows.count, 3)
+        XCTAssertTrue(document.changeStarts.isEmpty)
+        XCTAssertEqual(document.items(context: 0, unfolded: [], pinned: { _ in false }).count, 3)
+        XCTAssertNotNil(document.rowID(showing: LineKey(side: .context, line: 5), layout: .unified))
+    }
+
+    @MainActor
+    func testWatchesAtomicFileReplacements() async throws {
+        let file = root.appendingPathComponent("Notes.md")
+        try Data().write(to: file)
+        let changed = expectation(description: "Document saved")
+        let watcher = FileWatcher(root: root, file: file.lastPathComponent, latency: 0.05) {
+            changed.fulfill()
+        }
+        defer { withExtendedLifetime(watcher) {} }
+        try Data("# New".utf8).write(to: file, options: .atomic)
+        await fulfillment(of: [changed], timeout: 5)
+    }
+
+    @MainActor
+    func testExpandingAndReadingAFolderInTheSidebar() async throws {
+        _ = NSApplication.shared
+        let docs = root.appendingPathComponent("docs", isDirectory: true)
+        try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+        let file = docs.appendingPathComponent("Note.md")
+        try Data("# First".utf8).write(to: file)
+        let store = AnnotationStore.directory(for: root.path)
+        defer { try? FileManager.default.removeItem(at: store) }
+        let model = RepoModel()
+        let initial = SidebarTab.initial
+        await model.open(.folder(root))
+        XCTAssertEqual(model.sidebarTab, .files)
+        XCTAssertEqual(SidebarTab.initial, initial)
+        XCTAssertFalse(model.isRepository)
+        let view = NSHostingView(rootView: SidebarView(model: model, handle: WindowHandle()))
+        view.frame = NSRect(x: 0, y: 0, width: 280, height: 500)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        defer { window.contentView = nil }
+        func visibleOutline(_ view: NSView) -> NSOutlineView? {
+            guard !view.isHidden else { return nil }
+            if let outline = view as? NSOutlineView { return outline }
+            for child in view.subviews {
+                if let outline = visibleOutline(child) { return outline }
+            }
+            return nil
+        }
+        view.layoutSubtreeIfNeeded()
+        let outline = try XCTUnwrap(visibleOutline(view))
+        XCTAssertEqual(outline.numberOfRows, 1)
+        outline.expandItem(try XCTUnwrap(outline.item(atRow: 0)))
+        for _ in 0..<100 where outline.numberOfRows != 2 {
+            try await Task.sleep(for: .milliseconds(20))
+            view.layoutSubtreeIfNeeded()
+        }
+        XCTAssertEqual(outline.numberOfRows, 2)
+        guard outline.numberOfRows == 2 else { return }
+        outline.selectRowIndexes([1], byExtendingSelection: false)
+        XCTAssertEqual(model.selection, "docs/Note.md")
+        for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.rendered?.added, 0)
+        XCTAssertEqual(model.rendered?.removed, 0)
+        XCTAssertTrue(model.rendered?.rawText.contains("# First") == true)
+        try Data("# Updated".utf8).write(to: file, options: .atomic)
+        for _ in 0..<150 where model.rendered?.rawText.contains("# Updated") != true {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(model.rendered?.rawText.contains("# Updated") == true)
+    }
+
+    @MainActor
+    func testDocumentHasItsOwnNotesAndNoGitState() async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent("Note.md")
+        try Data("# Hello\r\n\r\nParagraph".utf8).write(to: file)
+        let store = AnnotationStore.directory(for: file.path)
+        defer { try? FileManager.default.removeItem(at: store) }
+        let model = RepoModel()
+        await model.open(try OpenTarget.resolve(file))
+        XCTAssertEqual(model.root?.path, root.path)
+        XCTAssertEqual(model.toolbarTitle, "Note.md")
+        XCTAssertNil(model.folderTree)
+        XCTAssertFalse(model.hasAnnotationsPane)
+        XCTAssertTrue(model.worktrees.isEmpty)
+        XCTAssertTrue(model.changes.isEmpty)
+        XCTAssertNil(model.blameRows)
+        XCTAssertEqual(model.annotationStore?.root.path, file.path)
+        for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let key = LineKey(side: .context, line: 3)
+        XCTAssertEqual(model.rendered?.lineTexts[key], "Paragraph")
+        model.annotations = [Annotation(path: "Note.md", key: key, text: "Check", lineText: "Paragraph")]
+        try Data("# Hello\n\nIntro\n\nParagraph".utf8).write(to: file, options: .atomic)
+        await model.refresh()
+        for _ in 0..<100 where model.annotations.first?.key?.line != 5 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(model.annotationsMarkdown, "## Note.md:5\nCheck\n")
+    }
+
+    func testDocumentLineNumbersAndBinaryFiles() throws {
+        let file = root.appendingPathComponent("Example")
+        try "First\n\n+ literal\n- literal".write(to: file, atomically: true, encoding: .utf8)
+        let diff = try DiffParser.parse(FileContents(file).raw)
+        let lines = DiffParser.lineTexts(diff)
+        XCTAssertEqual(lines.count, 4)
+        XCTAssertEqual(lines[LineKey(side: .context, line: 3)], "+ literal")
+        XCTAssertEqual(lines[LineKey(side: .context, line: 4)], "- literal")
+        try Data([0, 1, 2]).write(to: file)
+        XCTAssertTrue(try DiffParser.parse(FileContents(file).raw).isBinary)
+        try Data().write(to: file)
+        XCTAssertEqual(try FileContents(file).raw, "")
+    }
+}

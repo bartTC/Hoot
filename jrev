@@ -1,7 +1,5 @@
 #!/bin/bash
-# Usage: jrev [path]  — review the git repo at path (default: current directory) in JustReview.
-# If a JustReview window already shows that repo it is brought to the front; otherwise the repo
-# opens in a new window.
+# Usage: jrev [path] — open a file, folder or Git repository (default: current directory).
 #
 # Works both from the source checkout (uses build/JustReview.app) and when installed via
 # JustReview → Install Command Line Tool… (a symlink to the copy inside JustReview.app).
@@ -13,6 +11,7 @@ else
     app="${JUSTREVIEW_APP:-$here/build/JustReview.app}"
     [ -d "$app" ] || app="/Applications/JustReview.app"
 fi
-dir="$(cd "${1:-.}" && pwd)" || exit 1
-# Hand the folder to the (single) app instance; it focuses or opens the matching window.
-open -a "$app" "$dir"
+path="${1:-.}"
+# Pass an absolute path so names starting with a dash are never options to open.
+[[ "$path" = /* ]] || path="$PWD/$path"
+exec open -a "$app" "$path"

@@ -17,14 +17,15 @@ struct FileListView: View {
 
     var body: some View {
         FileOutline(panes: panes, showAll: showAll, root: model.root, changes: model.changes,
+                    folderTree: model.folderTree, setExpanded: model.setExpanded,
                     unchanged: showAll ? model.unchanged : [], selection: model.selection,
                     font: FontPrefs.listFont(family: family, size: size),
                     select: { model.selection = $0 },
                     // Right-click or ⌥-click: the file's diff in a window of its own (no file
                     // list, no annotations pane).
                     openInNewWindow: { path in
-                        guard let root = model.root else { return }
-                        WindowRouter.shared.openFileWindow(root: root, file: path)
+                        guard let target = model.target else { return }
+                        WindowRouter.shared.openFileWindow(in: target, file: path)
                     },
                     revert: { model.confirmRevert($0) },
                     stash: { model.confirmStash($0) })
@@ -33,12 +34,12 @@ struct FileListView: View {
             ToolbarItemGroup {
                 Spacer()
                 WorktreeMenu(model: model, handle: handle)
-                OpenRepositoryButton(handle: handle)
+                OpenItemButton(handle: handle)
             }
         }
         .overlay {
-            if model.root == nil {
-                NoRepositoryView(handle: handle)
+            if model.folderTree?.isEmpty == true {
+                ContentUnavailableView("Empty Folder", systemImage: "folder")
             } else if model.changes.isEmpty && !showAll {
                 ContentUnavailableView("No Changes", systemImage: "checkmark.circle",
                                        description: Text("Nothing differs from HEAD."))
@@ -57,15 +58,44 @@ final class FileListPanes: ObservableObject {
 
 // MARK: - File tree
 
-struct FileTreeNode {
+struct FileTreeNode: Equatable {
     let path: String
     let name: String
     let change: FileChange?          // nil for folders
     var children: [FileTreeNode] = []
     var hasChanges = false
+
+    var filePaths: [String] {
+        change == nil ? children.flatMap(\.filePaths) : [path]
+    }
 }
 
 enum FileTree {
+    /// Ordinary folders have no Git index. Read one level at a time, keeping empty
+    /// directories in the outline and avoiding package contents and symlink cycles.
+    static func read(_ root: URL, expanded: Set<String>, prefix: String = "") throws -> [FileTreeNode] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey]
+        let urls = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys),
+                                                               options: .skipsHiddenFiles)
+        var nodes: [FileTreeNode] = []
+        for url in urls {
+            guard let info = try? url.resourceValues(forKeys: keys), info.isSymbolicLink != true else { continue }
+            let name = url.lastPathComponent
+            let path = prefix + name
+            if info.isDirectory == true, info.isPackage != true {
+                let children = expanded.contains(path) ? try read(url, expanded: expanded, prefix: path + "/") : []
+                nodes.append(FileTreeNode(path: path, name: name, change: nil, children: children))
+            } else if info.isRegularFile == true {
+                let file = FileChange(status: " ", path: path, oldPath: nil)
+                nodes.append(FileTreeNode(path: path, name: name, change: file))
+            }
+        }
+        return nodes.sorted {
+            if ($0.change == nil) != ($1.change == nil) { return $0.change == nil }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
     private final class Folder {
         var folders: [String: Folder] = [:]
         var files: [FileChange] = []
@@ -117,6 +147,8 @@ private struct FileOutline: NSViewRepresentable {
     let showAll: Bool
     let root: URL?
     let changes: [FileChange]
+    let folderTree: [FileTreeNode]?
+    let setExpanded: (String, Bool) -> Void
     let unchanged: [FileChange]
     let selection: String?
     let font: NSFont
@@ -144,7 +176,8 @@ private struct FileOutline: NSViewRepresentable {
         shown.openInNewWindow = openInNewWindow
         shown.revert = revert
         shown.stash = stash
-        shown.update(root: root, changes: changes, unchanged: unchanged, selection: selection, font: font)
+        shown.setExpanded = setExpanded
+        shown.update(root: root, changes: changes, folderTree: folderTree, unchanged: unchanged, selection: selection, font: font)
         guard shown.scrollView.isHidden else { return }
         // The keyboard stays in the file list when it was there.
         let hadFocus = other.outline.window?.firstResponder === other.outline
@@ -180,6 +213,8 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
     var revert: ([String]) -> Void = { _ in }
     var stash: ([String]) -> Void = { _ in }
 
+    var setExpanded: (String, Bool) -> Void = { _, _ in }
+    private var folderTree: [FileTreeNode]?
     private var loaded = false
     private var root: URL?
     private var changes: [FileChange] = []
@@ -234,9 +269,11 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
 
     // MARK: Showing the model's state
 
-    func update(root: URL?, changes: [FileChange], unchanged: [FileChange], selection: String?, font: NSFont) {
+    func update(root: URL?, changes: [FileChange], folderTree: [FileTreeNode]?,
+                unchanged: [FileChange], selection: String?, font: NSFont) {
         let otherRepository = root != self.root
         let filesChanged = !loaded || otherRepository || changes != self.changes || unchanged != self.unchanged
+            || folderTree != self.folderTree
         let fontChanged = font != self.font
         let selectionChanged = !loaded || selection != self.selection
         guard filesChanged || fontChanged || selectionChanged else { return }
@@ -254,6 +291,7 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
             outline.rowHeight = ceil(NSLayoutManager().defaultLineHeight(for: font)) + 12
         }
         if filesChanged {
+            self.folderTree = folderTree
             self.changes = changes
             self.unchanged = unchanged
             rebuild()
@@ -283,7 +321,7 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
                 return item
             }
         }
-        roots = items(FileTree.build(listed), parent: nil)
+        roots = items(folderTree ?? FileTree.build(listed), parent: nil)
         self.folders = folders
         self.files = files
     }
@@ -394,12 +432,12 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
         if let change = item.change {
             let cell = outlineView.makeView(withIdentifier: FileCellView.reuseID, owner: nil) as? FileCellView
                 ?? FileCellView()
-            cell.configure(change, font: font)
+            cell.configure(change, font: font, inRepository: folderTree == nil)
             return cell
         }
         let cell = outlineView.makeView(withIdentifier: FolderCellView.reuseID, owner: nil) as? FolderCellView
             ?? FolderCellView()
-        cell.configure(name: item.name, hasChanges: item.hasChanges, font: font)
+        cell.configure(name: item.name, hasChanges: folderTree != nil || item.hasChanges, font: font)
         return cell
     }
 
@@ -439,6 +477,7 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
     func outlineViewItemDidExpand(_ notification: Notification) {
         guard !applying, let folder = notification.userInfo?["NSObject"] as? FileOutlineItem else { return }
         expansion[folder.path] = true
+        setExpanded(folder.path, true)
         applying = true
         applyExpansion(to: folder.children)
         applying = false
@@ -448,6 +487,7 @@ fileprivate final class FileOutlinePane: NSObject, NSOutlineViewDataSource, NSOu
     func outlineViewItemDidCollapse(_ notification: Notification) {
         guard !applying, let folder = notification.userInfo?["NSObject"] as? FileOutlineItem else { return }
         expansion[folder.path] = false
+        setExpanded(folder.path, false)
         syncSelection()
     }
 
@@ -592,16 +632,18 @@ private final class FileCellView: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func configure(_ change: FileChange, font: NSFont) {
+    func configure(_ change: FileChange, font: NSFont, inRepository: Bool) {
         label.stringValue = change.fileName
         label.font = font
-        isUnchanged = change.isUnchanged
+        isUnchanged = inRepository && change.isUnchanged
         badge.isHidden = change.isUnchanged
         badge.configure(label: change.statusLabel, size: font.pointSize)
         let box = change.isUnchanged ? 0 : StatusBadgeView.box(for: font.pointSize)
         badgeWidth.constant = box
         badgeHeight.constant = box
-        toolTip = "\(change.statusDescription): \(change.oldPath.map { "\($0) → " } ?? "")\(change.path)"
+        toolTip = inRepository
+            ? "\(change.statusDescription): \(change.oldPath.map { "\($0) → " } ?? "")\(change.path)"
+            : change.path
         updateColors()
     }
 

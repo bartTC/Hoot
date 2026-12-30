@@ -21,7 +21,7 @@ struct ContentView: View {
     /// Every changed file on one page instead of the selected one is asked for: only on the
     /// Changes tab. (A change too large for one page is still shown file by file.)
     private var allChangesWanted: Bool {
-        showsChrome && showAllChanges && model.sidebarTab == .changes
+        model.isRepository && showsChrome && showAllChanges && model.sidebarTab == .changes
     }
 
     private var allChangesShown: Bool { allChangesWanted && !model.tooManyChanges }
@@ -29,7 +29,7 @@ struct ContentView: View {
     /// The diff with its toolbar items. They're declared on the detail column itself so they
     /// (and the spacer pushing the buttons right) land in the detail part of the toolbar.
     private var diffView: some View {
-        let inHistory = showsChrome && model.sidebarTab == .history
+        let inHistory = model.isRepository && showsChrome && model.sidebarTab == .history
         return VStack(spacing: 0) {
             // The find bar (⌘F), above whatever the diff area shows. A file shown alone starts
             // with its name, with no line above it.
@@ -57,22 +57,30 @@ struct ContentView: View {
             ToolbarItemGroup {
                 // Without a drawn title nothing fills the middle; keep the buttons on the right.
                 Spacer()
-                Picker("Layout", selection: $mode) {
-                    Label("Stacked", systemImage: "rectangle.split.1x2").tag(DiffMode.unified)
-                    Label("Side by Side", systemImage: "rectangle.split.2x1").tag(DiffMode.split)
-                }
-                .pickerStyle(.segmented)
-                .help("Stacked (⌘1) / Side by side (⌘2)")
-
-                if showsChrome {
-                    Toggle(isOn: $showAllChanges) {
-                        Label("Show All Changes", systemImage: "rectangle.stack")
+                if model.isRepository {
+                    Picker("Layout", selection: $mode) {
+                        Label("Stacked", systemImage: "rectangle.split.1x2").tag(DiffMode.unified)
+                        Label("Side by Side", systemImage: "rectangle.split.2x1").tag(DiffMode.split)
                     }
-                    .toggleStyle(.button)
-                    .help("Show the changes of all files on one page (⇧⌘A)")
-                    .disabled(model.sidebarTab != .changes)
-                }
+                    .pickerStyle(.segmented)
+                    .help("Stacked (⌘1) / Side by side (⌘2)")
 
+                    if showsChrome {
+                        Toggle(isOn: $showAllChanges) {
+                            Label("Show All Changes", systemImage: "rectangle.stack")
+                        }
+                        .toggleStyle(.button)
+                        .help("Show the changes of all files on one page (⇧⌘A)")
+                        .disabled(model.sidebarTab != .changes)
+                    }
+                }
+                if !showsChrome, !model.isRepository, let path = model.selection {
+                    Button { model.beginEditing(NoteAnchor(path: path)) } label: {
+                        Label("Annotate File", systemImage: model.annotation(path: path, key: nil) == nil
+                              ? "text.bubble" : "text.bubble.fill")
+                    }
+                    .help("Annotate this file")
+                }
                 Toggle(isOn: $renderMarkdown) {
                     Label("Render Markdown", systemImage: "doc.richtext")
                 }
@@ -86,13 +94,14 @@ struct ContentView: View {
                 .help("Wrap long lines (⌥Z)")
                 .disabled(rendersMarkdownAlone)
 
-                Toggle(isOn: $showBlame) {
-                    Label("Show Blame", systemImage: "person.text.rectangle")
+                if model.isRepository {
+                    Toggle(isOn: $showBlame) {
+                        Label("Show Blame", systemImage: "person.text.rectangle")
+                    }
+                    .toggleStyle(.button)
+                    .help("Show who last changed each line (⌥⌘B)")
+                    .disabled(showsChrome && model.sidebarTab == .history || rendersMarkdownAlone)
                 }
-                .toggleStyle(.button)
-                .help("Show who last changed each line (⌥⌘B)")
-                .disabled(showsChrome && model.sidebarTab == .history || rendersMarkdownAlone)
-
                 Button { Task { await model.refresh() } } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
@@ -106,7 +115,9 @@ struct ContentView: View {
         // Annotations pane sits below the split view and takes real space
         // (a safe-area inset would let the split view's columns scroll underneath it).
         Group {
-            if showsChrome {
+            if model.target == nil {
+                OpenItemView(handle: handle)
+            } else if showsChrome {
                 VStack(spacing: 0) {
                     // The file list is essential: always visible, no toggle, can't be collapsed.
                     NavigationSplitView(columnVisibility: .constant(.all)) {
@@ -117,7 +128,9 @@ struct ContentView: View {
                         diffView
                     }
                     // Commits in the history can't be annotated; the pane is for the working tree.
-                    if model.sidebarTab != .history { AnnotationsPane(model: model) }
+                    if model.hasAnnotationsPane {
+                        AnnotationsPane(model: model)
+                    }
                 }
             } else {
                 diffView
@@ -131,11 +144,11 @@ struct ContentView: View {
         .navigationTitle(windowTitle)
         .toolbar(removing: .title)
         .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first else { return false }
+            guard let url = urls.first, url.isFileURL else { return false }
             WindowRouter.shared.open(url, preferring: handle)
             return true
         }
-        .alert("Can’t open repository", isPresented: Binding(
+        .alert("Can’t open item", isPresented: Binding(
             get: { model.error != nil },
             set: { if !$0 { model.error = nil } }
         )) {
@@ -196,14 +209,16 @@ private struct BackForwardButtons: View {
     }
 }
 
-/// Toolbar title: repository folder name with the branch in a pill next to it.
+/// The opened item and, in a repository, its current branch.
 private struct RepoTitle: View {
     @ObservedObject var model: RepoModel
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(model.repoName)
+            Text(model.toolbarTitle)
                 .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.middle)
             if !model.branch.isEmpty {
                 Text(model.branch)
                     .font(.callout)
@@ -215,15 +230,14 @@ private struct RepoTitle: View {
                     .background(Capsule().fill(.quaternary))
             }
         }
-        .fixedSize()
         .padding(.leading, 6)
-        .help(model.root?.path ?? "")
+        .help(model.target?.url.path ?? "")
     }
 }
 
 // MARK: - Sidebar
 
-/// The sidebar: Changes | Files | History tabs above the list.
+/// Only repositories need the tab picker above the file list.
 struct SidebarView: View {
     @ObservedObject var model: RepoModel
     let handle: WindowHandle
@@ -232,15 +246,17 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Show", selection: $model.sidebarTab) {
-                ForEach(SidebarTab.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .help("Changed files (⌃⌘1), all files (⌃⌘2), or the commit history (⌃⌘3)")
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            if model.isRepository {
+                Picker("Show", selection: $model.sidebarTab) {
+                    ForEach(SidebarTab.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .help("Changed files (⌃⌘1), all files (⌃⌘2), or the commit history (⌃⌘3)")
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
 
+            }
             if model.sidebarTab == .history {
                 HistoryListView(model: model, handle: handle)
             } else {
@@ -250,14 +266,14 @@ struct SidebarView: View {
     }
 }
 
-/// The sidebar's toolbar button for opening another repository.
-struct OpenRepositoryButton: View {
+/// The sidebar's toolbar button for opening a file or folder.
+struct OpenItemButton: View {
     let handle: WindowHandle
     var body: some View {
-        Button { WindowRouter.shared.chooseRepository(preferring: handle) } label: {
-            Label("Open Repository", systemImage: "folder")
+        Button { WindowRouter.shared.chooseItem(preferring: handle) } label: {
+            Label("Open File or Folder", systemImage: "folder")
         }
-        .help("Open Repository (⌘O)")
+        .help("Open File or Folder (⌘O)")
     }
 }
 
@@ -320,17 +336,17 @@ struct WorktreeMenuItems: View {
     }
 }
 
-/// The overlay for a window without a repository.
-struct NoRepositoryView: View {
+/// The starting point for an empty window.
+struct OpenItemView: View {
     let handle: WindowHandle
     @ObservedObject private var recents = RecentRepositories.shared
     var body: some View {
         ContentUnavailableView {
-            Label("No Repository", systemImage: "folder")
+            Label("Open a File or Folder", systemImage: "folder")
         } description: {
-            Text("Open a git repository, drop a folder here, or run “jrev” in a repository.")
+            Text("Drop a file, folder or Git repository here, or open one with “jrev”.")
         } actions: {
-            Button("Open Repository…") { WindowRouter.shared.chooseRepository(preferring: handle) }
+            Button("Open…") { WindowRouter.shared.chooseItem(preferring: handle) }
             if !recents.urls.isEmpty { RecentRepositoriesMenu(handle: handle).fixedSize() }
         }
     }
@@ -396,10 +412,15 @@ struct DiffDetailView: View {
     private var detail: some View {
         if let change = model.selectedChange {
             VStack(spacing: 0) {
-                header(change)
-                Divider()
+                if showsFileList || model.isRepository {
+                    header(change)
+                    Divider()
+                }
                 fileNote(change)
-                if let diff = model.rendered, diff.changeID == change.id {
+                if let error = model.documentError {
+                    ContentUnavailableView("Can’t Read File", systemImage: "doc.badge.ellipsis",
+                                           description: Text(error))
+                } else if let diff = model.rendered, diff.changeID == change.id {
                     content(diff, change: change)
                 } else {
                     codeBackground
@@ -434,10 +455,12 @@ struct DiffDetailView: View {
             .onTapGesture(count: 2) { model.beginEditing(target) }
             .help("Double-click to annotate this file")
             .contextMenu { FileOpenMenuItems(root: model.root, path: change.path) }
-            Text(change.statusDescription)
-                .font(.caption)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Color.secondary.opacity(0.15)))
+            if model.isRepository {
+                Text(change.statusDescription)
+                    .font(.caption)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.secondary.opacity(0.15)))
+            }
             Spacer()
             if let d = model.rendered, d.changeID == change.id, !d.isBinary, d.added + d.removed > 0 {
                 Text("+\(d.added)").foregroundStyle(.green)
@@ -476,6 +499,10 @@ struct DiffDetailView: View {
     private func content(_ diff: RenderedDiff, change: FileChange) -> some View {
         if diff.isBinary {
             BinaryPreview(root: model.root, change: change)
+                .id(model.imageRevision)
+        } else if diff.unified.isEmpty && !model.isRepository {
+            ContentUnavailableView("Empty File", systemImage: "doc")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if diff.unified.isEmpty {
             ContentUnavailableView("No Content Changes", systemImage: "doc",
                                    description: Text(Self.summary(diff.notes, change: change)))
@@ -497,7 +524,7 @@ struct DiffDetailView: View {
             let codeWidth = CGFloat(diff.maxColumns) * FontPrefs.digitWidth(nsFont) + 16
             let column = FontPrefs.digitWidth(nsFont)
             // Blame column: only for files that exist at HEAD (it stays empty until blame loads).
-            let blameWidth: CGFloat? = showBlame && change.hasBase && markdown == nil ? (size * 15).rounded() : nil
+            let blameWidth: CGFloat? = model.isRepository && showBlame && change.hasBase && markdown == nil ? (size * 15).rounded() : nil
             let blame = model.blameRows.flatMap { $0.changeID == change.id ? $0 : nil }
             let contentWidth = (blameWidth ?? 0) + gutter * (change.isUnchanged ? 1 : 2) + 16 + column + codeWidth
 

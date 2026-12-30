@@ -6,12 +6,14 @@ import Foundation
 final class FileWatcher {
     private var stream: FSEventStreamRef?
     private let rootPath: String
+    private let file: String?
     private let onChange: () -> Void
 
-    init(root: URL, latency: TimeInterval = 0.3, onChange: @escaping () -> Void) {
+    init(root: URL, file: String? = nil, latency: TimeInterval = 0.3, onChange: @escaping () -> Void) {
         self.rootPath = root.standardizedFileURL.path.hasSuffix("/")
             ? root.standardizedFileURL.path
             : root.standardizedFileURL.path + "/"
+        self.file = file
         self.onChange = onChange
 
         var context = FSEventStreamContext(
@@ -25,7 +27,8 @@ final class FileWatcher {
             let changed = unsafeBitCast(paths, to: NSArray.self) as? [String] ?? []
             if changed.contains(where: watcher.isRelevant) { watcher.onChange() }
         }
-        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer)
+        var flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer)
+        if file != nil { flags |= FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents) }
         stream = FSEventStreamCreate(nil, callback, &context, [rootPath] as CFArray,
                                      FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency, flags)
         if let stream {
@@ -49,6 +52,7 @@ final class FileWatcher {
         if !p.hasSuffix("/") { p += "/" }
         guard p.hasPrefix(rootPath) else { return true }
         let rel = String(p.dropFirst(rootPath.count))
+        if let file { return rel.isEmpty || rel == file + "/" }
         if rel.hasPrefix(".git/") {
             return rel == ".git/" || rel.hasPrefix(".git/refs/")
         }

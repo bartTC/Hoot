@@ -49,7 +49,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <!-- Folders can be opened (jrev, drag onto the Dock icon); the app only views them. -->
+    <!-- Accept Finder and Dock opens without taking over as the default viewer. -->
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -57,6 +57,19 @@ cat > "$APP/Contents/Info.plist" <<PLIST
             <key>CFBundleTypeRole</key><string>Viewer</string>
             <key>LSHandlerRank</key><string>None</string>
             <key>LSItemContentTypes</key><array><string>public.folder</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>Document</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.text</string>
+                <string>public.source-code</string>
+                <string>net.daringfireball.markdown</string>
+                <string>public.image</string>
+                <string>com.adobe.pdf</string>
+            </array>
         </dict>
     </array>
 </dict>

@@ -164,7 +164,7 @@ enum Git {
 
     /// - Parameter context: unchanged lines shown around each change (see `DiffContext`).
     static func diff(for change: FileChange, in root: URL, context: Int = DiffContext.standard) throws -> String {
-        if change.isUnchanged { return fullFile(change.path, in: root) }
+        if change.isUnchanged { return try FileContents(root.appendingPathComponent(change.path)).raw }
         var args = ["diff", "--no-color", "--no-ext-diff", "-M", contextArgument(context)]
         if change.isUntracked {
             args += ["--no-index", "--", "/dev/null", change.path]
@@ -174,19 +174,6 @@ enum Git {
             args.append(change.path)
         }
         return try run(args, in: root).text
-    }
-
-    /// An unchanged file presented as one all-context hunk, so it renders (and can be
-    /// annotated) like any diff.
-    private static func fullFile(_ path: String, in root: URL) -> String {
-        guard let data = FileManager.default.contents(atPath: root.appendingPathComponent(path).path) else {
-            return ""
-        }
-        if data.prefix(8000).contains(0) { return "Binary files differ\n" }
-        var lines = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
-        if lines.last == "" { lines.removeLast() }
-        guard !lines.isEmpty else { return "" }
-        return "@@ -1,\(lines.count) +1,\(lines.count) @@\n" + lines.map { " " + $0 }.joined(separator: "\n")
     }
 }
 
