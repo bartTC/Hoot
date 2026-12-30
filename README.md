@@ -4,7 +4,7 @@ Hoot is a native Mac app for reviewing diffs, reading Markdown and annotating fi
 copy your notes and paste them into any AI coding agent. It works with Git repositories,
 folders and single files.
 
-**[Download the latest release](https://github.com/bartTC/JustReview/releases/latest)** for
+**[Download the latest release](https://github.com/bartTC/Hoot/releases/latest)** for
 macOS 26 or later on Apple silicon.
 
 ## Features
@@ -93,7 +93,7 @@ Mode and another for Dark Mode, or add your own.
 Hoot requires macOS 26 or later on Apple silicon.
 
 Download `Hoot-x.y.z.zip` from the
-[latest release](https://github.com/bartTC/JustReview/releases/latest), unzip it and move
+[latest release](https://github.com/bartTC/Hoot/releases/latest), unzip it and move
 `Hoot.app` to Applications.
 
 Choose **Hoot → Install Command Line Tool…** to install `hoot`:

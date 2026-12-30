@@ -4,7 +4,10 @@ All notable changes to Hoot. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-30
+
+JustReview is now Hoot. This release adds standalone files and folders, Finder previews
+and a Markdown reader. It requires macOS 26 or later on Apple silicon.
 
 ### Added
 
@@ -285,12 +288,13 @@ The first release.
 - Settings for fonts, line height, tab width, themes and app appearance.
 - Signed with a Developer ID and notarized by Apple.
 
-[Unreleased]: https://github.com/bartTC/JustReview/compare/v1.7.0...HEAD
-[1.7.0]: https://github.com/bartTC/JustReview/compare/v1.6.0...v1.7.0
-[1.6.0]: https://github.com/bartTC/JustReview/compare/v1.5.0...v1.6.0
-[1.5.0]: https://github.com/bartTC/JustReview/compare/v1.4.0...v1.5.0
-[1.4.0]: https://github.com/bartTC/JustReview/compare/v1.3.0...v1.4.0
-[1.3.0]: https://github.com/bartTC/JustReview/compare/v1.2.0...v1.3.0
-[1.2.0]: https://github.com/bartTC/JustReview/compare/v1.1.0...v1.2.0
-[1.1.0]: https://github.com/bartTC/JustReview/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/bartTC/JustReview/releases/tag/v1.0.0
+[Unreleased]: https://github.com/bartTC/Hoot/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/bartTC/Hoot/compare/v1.7.0...v2.0.0
+[1.7.0]: https://github.com/bartTC/Hoot/compare/v1.6.0...v1.7.0
+[1.6.0]: https://github.com/bartTC/Hoot/compare/v1.5.0...v1.6.0
+[1.5.0]: https://github.com/bartTC/Hoot/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/bartTC/Hoot/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/bartTC/Hoot/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/bartTC/Hoot/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/bartTC/Hoot/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/bartTC/Hoot/releases/tag/v1.0.0
