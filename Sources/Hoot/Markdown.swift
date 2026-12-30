@@ -364,7 +364,7 @@ enum MarkdownRenderer {
             for (i, line) in code.enumerated() {
                 let text = DiffRenderer.attributed(
                     DiffLine(kind: .context, text: line.isEmpty ? " " : line, oldNo: nil, newNo: nil),
-                    highlight: nil, color: .clear, tokens: line.isEmpty ? [] : (tokens?[safe: i] ?? []),
+                    highlight: nil, tokens: line.isEmpty ? [] : (tokens?[safe: i] ?? []),
                     styler: style.styler, tabWidth: style.tabWidth)
                 let number = firstLine + i
                 blocks.append(Block(lines: number...number, fences: fences,
@@ -664,17 +664,14 @@ enum MarkdownRenderer {
         let changed: Bool
     }
 
-    /// The rendered file: the new version's blocks, with the old version of every changed block
-    /// above it.
+    /// Place Markdown blocks in the same order as the whole-file diff without hunk headers.
     ///
-    /// - Parameters:
-    ///   - raw: the file's diff with the whole file as context, which says where each line of
-    ///     either version stands and whether it changed.
-    ///   - lineTexts: the diff's lines (see `RenderedDiff.lineTexts`).
-    static func document(raw: String, old: String?, new: String?, lineTexts: [LineKey: String],
-                         style: Style) -> MarkdownDocument? {
+    /// The unified rows already carry both line numbers and the change kind. Reuse
+    /// those coordinates so folds, search and annotations agree on the source line.
+    static func document(diff: RenderedDiff, old: String?, new: String?, style: Style) -> MarkdownDocument? {
         guard (old?.utf8.count ?? 0) <= maxBytes, (new?.utf8.count ?? 0) <= maxBytes else { return nil }
-        let diffLines = DiffParser.parse(raw).hunks.flatMap(\.lines)
+        let diffLines = diff.unified
+        let lineTexts = diff.lineTexts
         guard !diffLines.isEmpty else { return nil }
 
         // Where each line stands in the diff, and how many changed lines come before a place.
@@ -687,7 +684,7 @@ enum MarkdownRenderer {
         }
         let hasChanges = changedBefore[diffLines.count] > 0
         // A file that is all new (or all deleted) has nothing to tell apart: no tint.
-        let oneSided = !diffLines.contains { $0.kind != .added } || !diffLines.contains { $0.kind != .removed }
+        let oneSided = diff.added == diffLines.count || diff.removed == diffLines.count
 
         /// A block is changed when a line was added or removed between its first and last
         /// line, or on one of its fences.

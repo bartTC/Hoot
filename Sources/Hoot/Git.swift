@@ -2,17 +2,17 @@ import Foundation
 
 /// One file in the list, relative to HEAD.
 struct FileChange: Identifiable, Hashable {
-    /// Git status letter (M, A, D, R, C, T, U), "?" for untracked, " " for unchanged
-    /// (only listed when "Show All Files" is on).
+    /// Git status letter, "?" for untracked files or " " for whole documents.
     let status: Character
     let path: String
     let oldPath: String?
 
     var id: String { path }
     var fileName: String { (path as NSString).lastPathComponent }
-    var directory: String { (path as NSString).deletingLastPathComponent }
     var isUntracked: Bool { status == "?" }
     var isUnchanged: Bool { status == " " }
+    /// Added and untracked files have no previous version to highlight or blame.
+    var hasBase: Bool { !isUntracked && status != "A" }
 
     var statusLabel: String {
         switch status {
@@ -104,8 +104,7 @@ enum Git {
     private static let emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
     static func base(in root: URL) -> String {
-        if let r = try? run(["rev-parse", "--verify", "-q", "HEAD"], in: root), r.status == 0 { return "HEAD" }
-        return emptyTree
+        headHash(in: root) == nil ? emptyTree : "HEAD"
     }
 
     /// Everything that differs from HEAD (staged or not), plus untracked files.
@@ -120,23 +119,13 @@ enum Git {
         // and untracked; it's listed once, as the deletion, so each path has one entry.
         let listed = Set(changes.map(\.path))
         let untracked = try run(["ls-files", "--others", "--exclude-standard", "-z"], in: root)
+        guard untracked.status == 0 else { throw GitError(message: "Couldn’t list untracked files.") }
         for path in untracked.text.split(separator: "\0", omittingEmptySubsequences: true)
             where !listed.contains(String(path)) {
             changes.append(FileChange(status: "?", path: String(path), oldPath: nil))
         }
 
         return changes.sorted { treeOrder($0.path, $1.path) }
-    }
-
-    /// File content at the diff base (HEAD), or nil if it doesn't exist there.
-    static func show(_ path: String, in root: URL) -> String? {
-        showData(path, in: root).map { String(decoding: $0, as: UTF8.self) }
-    }
-
-    /// The file's content at HEAD, as raw bytes (for binary files such as images).
-    static func showData(_ path: String, in root: URL) -> Data? {
-        guard let r = try? run(["show", "\(base(in: root)):\(path)"], in: root), r.status == 0 else { return nil }
-        return r.data
     }
 
     /// Every tracked or untracked (not ignored) file in the working tree.
@@ -163,17 +152,22 @@ enum Git {
     }
 
     /// - Parameter context: unchanged lines shown around each change (see `DiffContext`).
-    static func diff(for change: FileChange, in root: URL, context: Int = DiffContext.standard) throws -> String {
-        if change.isUnchanged { return try FileContents(root.appendingPathComponent(change.path)).raw }
+    static func diff(for change: FileChange, in root: URL, context: Int, baseRevision: String? = nil) throws -> String {
         var args = ["diff", "--no-color", "--no-ext-diff", "-M", contextArgument(context)]
         if change.isUntracked {
             args += ["--no-index", "--", "/dev/null", change.path]
         } else {
-            args += [base(in: root), "--"]
+            args += [baseRevision ?? base(in: root), "--"]
             if let old = change.oldPath { args.append(old) }
             args.append(change.path)
         }
-        return try run(args, in: root).text
+        let result = try run(args, in: root)
+        // --no-index returns 1 for a difference. A failed read must never look like
+        // an empty patch, or an annotation refresh would discard the file's notes.
+        guard result.status == 0 || (change.isUntracked && result.status == 1) else {
+            throw GitError(message: "Couldn’t read changes for “\(change.path)”.")
+        }
+        return result.text
     }
 }
 
@@ -233,6 +227,9 @@ extension Git {
         let diffArgs = ["--format=", "--diff-merges=first-parent", "-M", "--no-color", "--no-ext-diff"]
         let names = try run(["show"] + diffArgs + ["--name-status", "-z", hash], in: root)
         let patch = try run(["show"] + diffArgs + ["-p", contextArgument(context), hash], in: root)
+        guard names.status == 0, patch.status == 0 else {
+            throw GitError(message: "Couldn’t read changes in commit \(hash).")
+        }
         let changes = parseNameStatus(names.text)
         let chunks = splitPatch(patch.text)
         // Both come from the same diff, in the same order; pair them up.
@@ -258,14 +255,13 @@ extension Git {
     }
 
     /// A file's content at a revision, or nil if it doesn't exist there.
-    static func show(_ path: String, at rev: String, in root: URL) -> String? {
-        guard let r = try? run(["show", "\(rev):\(path)"], in: root), r.status == 0 else { return nil }
-        return r.text
+    static func show(_ path: String, at rev: String = "HEAD", in root: URL) -> String? {
+        showData(path, at: rev, in: root).map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// A file's content at a revision as raw bytes (for binary files such as images), or nil if
     /// it doesn't exist there.
-    static func showData(_ path: String, at rev: String, in root: URL) -> Data? {
+    static func showData(_ path: String, at rev: String = "HEAD", in root: URL) -> Data? {
         guard let r = try? run(["show", "\(rev):\(path)"], in: root), r.status == 0 else { return nil }
         return r.data
     }

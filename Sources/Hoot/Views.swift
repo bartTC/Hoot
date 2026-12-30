@@ -558,7 +558,7 @@ struct DiffDetailView: View {
             let font = Font(nsFont as CTFont)
             // A Markdown file shown rendered: its blocks instead of its lines.
             let markdown = diff.markdown
-            // A file without a diff (Show All Files) has one line-number column and no sides.
+            // Whole documents have one line-number column and no sides.
             let layout: DiffMode = change.isUnchanged ? .unified : mode
 
             // Without wrapping: stacked content is as wide as the longest line and scrolls sideways;

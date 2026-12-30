@@ -70,23 +70,43 @@ struct FileContents {
         return lines
     }
 
+    /// Index the physical lines directly when checking notes outside a Git diff.
+    var lineTexts: [LineKey: String] { Self.index(lines ?? []) }
+
+    private static func index(_ lines: [String]) -> [LineKey: String] {
+        Dictionary(uniqueKeysWithValues: lines.enumerated().lazy.map {
+            (LineKey(side: .context, line: $0.offset + 1), $0.element)
+        })
+    }
+
     /// Keep original lines, including metadata and +/- prefixes, for Copy Lines and notes.
     func renderedPatch(raw: String, change: FileChange, tabWidth: Int, styler: ThemeStyler, dark: Bool) -> RenderedDiff? {
         guard ["diff", "patch"].contains((change.path as NSString).pathExtension.lowercased()),
               let lines, let rows = try? DiffRenderer.patchRows(lines, tabWidth: tabWidth, styler: styler, dark: dark)
         else { return nil }
-        let lineTexts = Dictionary(uniqueKeysWithValues: lines.enumerated().map {
-            (LineKey(side: .context, line: $0.offset + 1), $0.element)
-        })
         return RenderedDiff(changeID: change.id, rawText: raw, unified: rows, split: [],
-                            tabWidth: tabWidth, syntaxEnabled: true, themeName: styler.theme.name,
-                            maxLineNumber: lines.count, maxColumns: rows.map { $0.text.characters.count }.max() ?? 0,
-                            added: 0, removed: 0, isBinary: false, notes: [], lineTexts: lineTexts)
+                            tabWidth: tabWidth, syntaxEnabled: true, themeName: styler.theme.name, dark: dark,
+                            maxLineNumber: lines.count, maxColumns: rows.reduce(0) { max($0, $1.text.characters.count) },
+                            added: 0, removed: 0, isBinary: false, notes: [], lineTexts: Self.index(lines))
     }
 
+    /// Build a context-only patch for the shared renderer.
+    ///
+    /// Add the prefix in UTF-8 so large files don't allocate two strings per line.
+    /// A final newline terminates the last line without introducing a phantom row.
     var raw: String {
-        guard let lines else { return "Binary files differ\n" }
-        guard !lines.isEmpty else { return "" }
-        return "@@ -1,\(lines.count) +1,\(lines.count) @@\n" + lines.map { " " + $0 }.joined(separator: "\n")
+        guard let text else { return "Binary files differ\n" }
+        guard !text.isEmpty else { return "" }
+        let newline = UInt8(ascii: "\n")
+        let bytes = text.utf8
+        let body = bytes.dropLast(bytes.last == newline ? 1 : 0)
+        let count = body.count(where: { $0 == newline }) + 1
+        var patch = Array("@@ -1,\(count) +1,\(count) @@\n ".utf8)
+        patch.reserveCapacity(patch.count + body.count + count - 1)
+        for byte in body {
+            patch.append(byte)
+            if byte == newline { patch.append(UInt8(ascii: " ")) }
+        }
+        return String(decoding: patch, as: UTF8.self)
     }
 }

@@ -43,9 +43,9 @@ final class FrontMatterTests: XCTestCase {
     func testReadingAndSearchingMetadataPreservesBodyPositions() throws {
         let text = "---\ntitle: '**Buch**'\ntags: [Lesen, Eule]\n---\n\n# Kapitel"
         let raw = "@@ -1,6 +1,6 @@\n" + text.components(separatedBy: "\n").map { " " + $0 }.joined(separator: "\n")
-        var diff = DiffRenderer.render(raw, changeID: "test", tabWidth: 4)
-        let document = try XCTUnwrap(MarkdownRenderer.document(raw: raw, old: nil, new: text,
-            lineTexts: diff.lineTexts, style: .init(tabWidth: 4, dark: false)))
+        var diff = DiffRenderer.render(raw, changeID: "test", tabWidth: 4, showHunkHeaders: false)
+        let document = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: nil, new: text,
+            style: .init(tabWidth: 4, dark: false)))
         guard case .properties(let fields) = document.rows.first?.content else { return XCTFail() }
         XCTAssertEqual(document.rows.first?.lines, 2...3)
         XCTAssertEqual(document.rows.last?.lines, 6...6)
@@ -61,8 +61,9 @@ final class FrontMatterTests: XCTestCase {
 
     func testChangedMetadataKeepsLineDiff() throws {
         let raw = "@@ -1,4 +1,4 @@\n ---\n-draft: true\n+draft: false\n ---\n # Title"
-        let document = try XCTUnwrap(MarkdownRenderer.document(raw: raw, old: "---\ndraft: true\n---\n# Title",
-            new: "---\ndraft: false\n---\n# Title", lineTexts: DiffParser.lineTexts(DiffParser.parse(raw)),
+        let diff = DiffRenderer.render(raw, changeID: "test", tabWidth: 4, showHunkHeaders: false)
+        let document = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: "---\ndraft: true\n---\n# Title",
+            new: "---\ndraft: false\n---\n# Title",
             style: .init(tabWidth: 4, dark: false)))
         XCTAssertEqual(document.rows.map(\.change), [.removed, .added, .context])
         XCTAssertEqual(document.rows.first?.lines, 2...2)

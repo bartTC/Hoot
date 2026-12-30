@@ -38,21 +38,25 @@ extension Dictionary where Key == LineKey, Value == String {
 
     /// The line with this number on a side, whichever kind it is now (added or unchanged).
     func key(line: Int, oldSide: Bool) -> LineKey? {
-        [RowKind.removed, .added, .context]
-            .map { LineKey(side: $0, line: line) }
-            .first { $0.isOldSide == oldSide && self[$0] != nil }
+        let key = LineKey(side: oldSide ? .removed : .added, line: line)
+        if self[key] != nil { return key }
+        let context = LineKey(side: .context, line: line)
+        return !oldSide && self[context] != nil ? context : nil
     }
 }
 
 // MARK: - Parsed diff
 
 struct DiffLine {
-    enum Kind { case context, added, removed }
-    let kind: Kind
-    var text: String
+    let kind: RowKind
+    let text: String
     let oldNo: Int?
     let newNo: Int?
     var noNewlineAtEnd = false
+
+    var key: LineKey {
+        LineKey(side: kind, line: (kind == .removed ? oldNo : newNo) ?? 0)
+    }
 }
 
 struct Hunk {
@@ -72,7 +76,8 @@ enum DiffParser {
         var hunk: Hunk?
         var oldNo = 0, newNo = 0
 
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        // A CRLF is one Swift Character. Git can also mix LF headers with CRLF file lines.
+        for raw in text.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
             var line = String(raw)
             if line.hasSuffix("\r") { line.removeLast() }
 
@@ -119,8 +124,9 @@ enum DiffParser {
 
     static func lineTexts(_ diff: FileDiff) -> [LineKey: String] {
         var map: [LineKey: String] = [:]
+        map.reserveCapacity(diff.hunks.reduce(0) { $0 + $1.lines.count })
         for hunk in diff.hunks {
-            for line in hunk.lines { map[DiffRenderer.key(line)] = line.text }
+            for line in hunk.lines { map[line.key] = line.text }
         }
         return map
     }
@@ -143,7 +149,7 @@ enum DiffParser {
 
 // MARK: - Render model
 
-enum RowKind: String { case context, added, removed }
+enum RowKind: String, Codable { case context, added, removed }
 
 /// Identifies a line within a file's diff: removed lines by old line number,
 /// added and context lines by new line number.
@@ -151,8 +157,6 @@ struct LineKey: Hashable, Codable {
     let side: RowKind
     let line: Int
 }
-
-extension RowKind: Codable {}
 
 /// A hunk header ("@@ -41,6 +42,13 @@ struct ContentView: View {"), parsed for display.
 struct HunkInfo: Equatable {
@@ -215,6 +219,8 @@ struct RenderedDiff {
     let tabWidth: Int
     let syntaxEnabled: Bool
     let themeName: String
+    /// Inline diff highlights depend on appearance even when both themes have the same name.
+    let dark: Bool
     let maxLineNumber: Int
     /// Longest displayed line, in characters (sizes the content when lines don't wrap).
     let maxColumns: Int
@@ -309,6 +315,7 @@ enum DiffRenderer {
     /// individual hunks to the app renderer, which expects a diff of a single file.
     static func patchRows(_ lines: [String], tabWidth: Int, styler: ThemeStyler?, dark: Bool) throws -> [UnifiedRow] {
         var rows: [UnifiedRow] = []
+        rows.reserveCapacity(lines.count)
         // The coordinates inside each hunk repeat across files. Use the physical patch
         // line for row identity and annotations, retaining hunk numbers for Quick Look.
         func append(_ line: String, rendered: UnifiedRow? = nil) {
@@ -362,13 +369,15 @@ enum DiffRenderer {
             guard let lines, let number, number >= 1, number <= lines.count else { return [] }
             return lines[number - 1]
         }
-        func attributed(_ line: DiffLine, highlight: Range<Int>?, color: Color) -> AttributedString {
-            DiffRenderer.attributed(line, highlight: highlight, color: color, tokens: tokens(line),
+        let addedColor = DiffStyle.highlightBackground(.added, dark: dark)
+        let removedColor = DiffStyle.highlightBackground(.removed, dark: dark)
+        func attributed(_ line: DiffLine, highlight: Range<Int>? = nil) -> AttributedString {
+            DiffRenderer.attributed(line, highlight: highlight, tokens: tokens(line),
                                     styler: styler, tabWidth: tabWidth,
-                                    highlightBackground: highlight == nil ? nil
-                                        : DiffStyle.highlightBackground(line.kind == .added ? .added : .removed, dark: dark))
+                                    highlightBackground: line.kind == .added ? addedColor : removedColor)
         }
         var unified: [UnifiedRow] = []
+        unified.reserveCapacity(lineTexts.count + (showHunkHeaders ? diff.hunks.count : 0))
         var split: [SplitRow] = []
         var maxNo = 0, added = 0, removed = 0
 
@@ -383,34 +392,30 @@ enum DiffRenderer {
             var rem: [DiffLine] = []
             var add: [DiffLine] = []
 
-            // Emit a block of removals + additions, pairing them up for side-by-side
-            // and highlighting the changed span within each paired line.
             func flush() {
                 guard !rem.isEmpty || !add.isEmpty else { return }
-                let removedHL = Color(nsColor: DiffStyle.highlightBackground(.removed, dark: dark) ?? .clear)
-                let addedHL = Color(nsColor: DiffStyle.highlightBackground(.added, dark: dark) ?? .clear)
-                var remText = rem.map { attributed($0, highlight: nil, color: removedHL) }
-                var addText = add.map { attributed($0, highlight: nil, color: addedHL) }
-                for i in 0..<min(rem.count, add.count) {
-                    let (a, b) = changedRanges(rem[i].text, add[i].text)
-                    remText[i] = attributed(rem[i], highlight: a, color: removedHL)
-                    addText[i] = attributed(add[i], highlight: b, color: addedHL)
-                }
-                for (i, l) in rem.enumerated() {
-                    unified.append(UnifiedRow(id: unified.count, header: nil, key: key(l), kind: .removed,
-                                              oldNo: l.oldNo, newNo: nil, text: remText[i]))
-                }
-                for (i, l) in add.enumerated() {
-                    unified.append(UnifiedRow(id: unified.count, header: nil, key: key(l), kind: .added,
-                                              oldNo: nil, newNo: l.newNo, text: addText[i]))
-                }
+                // Style each line once. The split view needs pairs, while the unified view
+                // keeps the entire removal block before any additions.
+                let firstPair = split.count
                 for i in 0..<max(rem.count, add.count) {
-                    let left = i < rem.count ? SideCell(key: key(rem[i]), kind: .removed, number: rem[i].oldNo, text: remText[i]) : nil
-                    let right = i < add.count ? SideCell(key: key(add[i]), kind: .added, number: add[i].newNo, text: addText[i]) : nil
+                    let ranges = i < min(rem.count, add.count) ? changedRanges(rem[i].text, add[i].text) : (nil, nil)
+                    let left = i < rem.count ? SideCell(key: rem[i].key, kind: .removed, number: rem[i].oldNo,
+                                                         text: attributed(rem[i], highlight: ranges.0)) : nil
+                    let right = i < add.count ? SideCell(key: add[i].key, kind: .added, number: add[i].newNo,
+                                                          text: attributed(add[i], highlight: ranges.1)) : nil
                     split.append(SplitRow(id: split.count, header: nil, left: left, right: right))
+                    if let left {
+                        unified.append(UnifiedRow(id: unified.count, header: nil, key: left.key, kind: .removed,
+                                                  oldNo: left.number, newNo: nil, text: left.text))
+                    }
                 }
-                rem.removeAll()
-                add.removeAll()
+                for row in split[firstPair..<(firstPair + add.count)] {
+                    guard let right = row.right else { continue }
+                    unified.append(UnifiedRow(id: unified.count, header: nil, key: right.key, kind: .added,
+                                              oldNo: nil, newNo: right.number, text: right.text))
+                }
+                rem.removeAll(keepingCapacity: true)
+                add.removeAll(keepingCapacity: true)
             }
 
             for line in hunk.lines {
@@ -425,12 +430,12 @@ enum DiffRenderer {
                     added += 1
                 case .context:
                     flush()
-                    let t = attributed(line, highlight: nil, color: .clear)
-                    unified.append(UnifiedRow(id: unified.count, header: nil, key: key(line), kind: .context,
+                    let t = attributed(line)
+                    unified.append(UnifiedRow(id: unified.count, header: nil, key: line.key, kind: .context,
                                               oldNo: line.oldNo, newNo: line.newNo, text: t))
                     split.append(SplitRow(id: split.count, header: nil,
-                                          left: SideCell(key: key(line), kind: .context, number: line.oldNo, text: t),
-                                          right: SideCell(key: key(line), kind: .context, number: line.newNo, text: t)))
+                                          left: SideCell(key: line.key, kind: .context, number: line.oldNo, text: t),
+                                          right: SideCell(key: line.key, kind: .context, number: line.newNo, text: t)))
                 }
             }
             flush()
@@ -438,18 +443,10 @@ enum DiffRenderer {
 
         return RenderedDiff(changeID: changeID, rawText: raw, unified: unified, split: split,
                             tabWidth: tabWidth, syntaxEnabled: syntaxEnabled,
-                            themeName: styler?.theme.name ?? "", maxLineNumber: maxNo,
-                            maxColumns: unified.map { $0.text.characters.count }.max() ?? 0,
+                            themeName: styler?.theme.name ?? "", dark: dark, maxLineNumber: maxNo,
+                            maxColumns: unified.reduce(0) { max($0, $1.text.characters.count) },
                             added: added, removed: removed,
                             isBinary: diff.isBinary, notes: diff.notes, lineTexts: lineTexts)
-    }
-
-    static func key(_ line: DiffLine) -> LineKey {
-        switch line.kind {
-        case .removed: return LineKey(side: .removed, line: line.oldNo ?? 0)
-        case .added: return LineKey(side: .added, line: line.newNo ?? 0)
-        case .context: return LineKey(side: .context, line: line.newNo ?? 0)
-        }
     }
 
     /// Common prefix/suffix trim: returns the differing character range in each line.
@@ -466,34 +463,39 @@ enum DiffRenderer {
 
     /// Builds a display line: tabs expanded to tab stops, syntax colors, and the changed-span
     /// background. `highlight` and token ranges are Character offsets in the raw (unexpanded) line.
-    static func attributed(_ line: DiffLine, highlight: Range<Int>?, color: Color,
+    static func attributed(_ line: DiffLine, highlight: Range<Int>?,
                            tokens: [TokenRun], styler: ThemeStyler?, tabWidth: Int,
                            highlightBackground: NSColor? = nil) -> AttributedString {
-        // Expand tabs, remembering where each raw character lands.
-        var text = ""
+        // Most lines have no tabs, so token offsets already address the displayed text.
+        var text = line.text
         var columns: [Int] = []
-        columns.reserveCapacity(line.text.count + 1)
-        var column = 0
-        for ch in line.text {
-            columns.append(column)
-            if ch == "\t" {
-                let n = tabWidth - column % tabWidth
-                text += String(repeating: " ", count: n)
-                column += n
-            } else {
-                text.append(ch)
-                column += 1
+        if text.utf8.contains(9) {
+            text = ""
+            var column = 0
+            for ch in line.text {
+                columns.append(column)
+                if ch == "\t" {
+                    let n = tabWidth - column % tabWidth
+                    text += String(repeating: " ", count: n)
+                    column += n
+                } else {
+                    text.append(ch)
+                    column += 1
+                }
             }
+            columns.append(column)
         }
-        columns.append(column)
 
         var result = AttributedString(text)
-        func span(_ r: Range<Int>) -> Range<AttributedString.Index>? {
-            let lo = columns[min(max(r.lowerBound, 0), columns.count - 1)]
-            let hi = columns[min(max(r.upperBound, 0), columns.count - 1)]
-            guard lo < hi else { return nil }
-            let start = result.characters.index(result.startIndex, offsetBy: lo)
-            return start..<result.characters.index(start, offsetBy: hi - lo)
+        func span(_ range: Range<Int>) -> Range<AttributedString.Index>? {
+            func column(_ offset: Int) -> Int {
+                columns.isEmpty ? max(0, offset) : columns[min(max(offset, 0), columns.count - 1)]
+            }
+            let lo = column(range.lowerBound), hi = column(range.upperBound)
+            guard lo < hi, let start = result.characters.index(result.startIndex, offsetBy: lo, limitedBy: result.endIndex),
+                  start < result.endIndex else { return nil }
+            let end = result.characters.index(start, offsetBy: hi - lo, limitedBy: result.endIndex) ?? result.endIndex
+            return start..<end
         }
         if let styler {
             for run in tokens {
@@ -502,7 +504,7 @@ enum DiffRenderer {
                     result[r].foregroundColor = Color(nsColor: fg)
                     // Dim colors (comments especially) wash out on the changed-span tint.
                     if let h = highlight, let bg = highlightBackground,
-                       let ir = span(max(h.lowerBound, run.range.lowerBound)..<max(min(h.upperBound, run.range.upperBound), max(h.lowerBound, run.range.lowerBound))) {
+                       let ir = span(h.clamped(to: run.range)) {
                         result[ir].foregroundColor = Color(nsColor: fg.readable(on: bg))
                     }
                 }
@@ -514,7 +516,9 @@ enum DiffRenderer {
                 }
             }
         }
-        if let h = highlight, let r = span(h) { result[r].backgroundColor = color }
+        if let h = highlight, let bg = highlightBackground, let r = span(h) {
+            result[r].backgroundColor = Color(nsColor: bg)
+        }
 
         if line.noNewlineAtEnd {
             var note = AttributedString("  ⊘ no newline at end of file")

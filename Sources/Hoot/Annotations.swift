@@ -187,23 +187,29 @@ extension RepoModel {
         let byPath = Dictionary(changes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         let paths = Set(checked.map(\.path))
 
+        let store = annotationStore
         let lineMaps = await Task.detached { () -> [String: [LineKey: String]] in
             var maps: [String: [LineKey: String]] = [:]
+            // Resolve HEAD once for the batch, and only if a tracked change needs it.
+            lazy var base = Git.base(in: root)
             for path in paths {
-                // Not changed any more: compare against the file as it is (notes on unchanged
-                // lines survive; notes on added/removed lines no longer match and are dropped).
-                let onDisk = FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path)
-                guard let change = byPath[path] ?? (onDisk ? FileChange(status: " ", path: path, oldPath: nil) : nil)
-                else { maps[path] = [:]; continue }
-                // The whole file, so every line that can carry a note is there, whatever the
-                // Context Lines setting shows.
-                guard let raw = try? Git.diff(for: change, in: root, context: DiffContext.wholeFile)
-                else { continue } // git hiccup: keep notes
-                maps[path] = DiffParser.lineTexts(DiffParser.parse(raw))
+                if let change = byPath[path], !change.isUnchanged {
+                    guard let raw = try? Git.diff(for: change, in: root, context: DiffContext.wholeFile,
+                                                  baseRevision: change.isUntracked ? nil : base) else { continue }
+                    maps[path] = DiffParser.lineTexts(DiffParser.parse(raw))
+                } else {
+                    // A missing file invalidates its line notes. Keep them on transient read errors.
+                    let url = root.appendingPathComponent(path)
+                    do {
+                        maps[path] = try FileContents(url).lineTexts
+                    } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                        maps[path] = [:]
+                    } catch { continue }
+                }
             }
             return maps
         }.value
-        guard root == self.root else { return }
+        guard store === annotationStore, !Task.isCancelled else { return }
 
         var drop = Set<UUID>()
         var move: [UUID: NoteAnchor] = [:]
@@ -255,8 +261,7 @@ extension RepoModel {
     }
 }
 
-/// Local view state. (`@State` is a macro in this SDK whose plugin ships only with full Xcode,
-/// so views keep small bits of state in one of these via `@StateObject` instead.)
+/// A single observable value shared by a view and its callbacks via `@StateObject`.
 final class Box<T>: ObservableObject {
     @Published var value: T
     init(_ value: T) { self.value = value }

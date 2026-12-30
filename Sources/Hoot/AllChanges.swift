@@ -76,7 +76,10 @@ struct AllChangesView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let files = model.allChanges {
+        if let error = model.allChangesError {
+            ContentUnavailableView("Can’t Read Changes", systemImage: "doc.badge.ellipsis",
+                                   description: Text(error))
+        } else if let files = model.allChanges {
             if files.isEmpty {
                 ContentUnavailableView("No Changes", systemImage: "checkmark.circle",
                                        description: Text("Nothing differs from HEAD."))

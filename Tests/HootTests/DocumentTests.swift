@@ -15,13 +15,91 @@ final class DocumentTests: XCTestCase {
         try FileManager.default.removeItem(at: root)
     }
 
+    func testSourceAndAnnotationIndexAgreeOnBlankAndUnterminatedLines() throws {
+        let file = root.appendingPathComponent("file")
+        for (text, expected) in [("", []), ("\n", [""]), ("\n\n", ["", ""]),
+                                 ("one\n\n", ["one", ""]), ("🦉\r\nβ\n\tend", ["🦉", "β", "\tend"])] {
+            try Data(text.utf8).write(to: file)
+            let contents = try FileContents(file)
+            let parsed = DiffParser.parse(contents.raw)
+            XCTAssertEqual(parsed.hunks.flatMap(\.lines).map(\.text), expected)
+            XCTAssertEqual(DiffParser.lineTexts(parsed), contents.lineTexts)
+        }
+    }
+
+    @MainActor
+    func testFailedGitReadPreservesNotesUntilFileCanBeChecked() async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent("Note.swift")
+        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path)) }
+        try Data("first\n".utf8).write(to: file)
+        let model = RepoModel()
+        await model.open(.file(file))
+        let note = Annotation(path: file.lastPathComponent, key: LineKey(side: .context, line: 1),
+                              text: "Keep", lineText: "first")
+        model.annotations = [note]
+        // The temporary directory has no repository, so a tracked diff must fail.
+        let tracked = FileChange(status: "M", path: note.path, oldPath: nil)
+        XCTAssertThrowsError(try Git.diff(for: tracked, in: root, context: 3))
+        await model.validateAnnotations(changes: [tracked], root: root)
+        XCTAssertEqual(model.annotations, [note])
+
+        // git diff --no-index returns 1 for a successful diff with changes.
+        let untracked = FileChange(status: "?", path: note.path, oldPath: nil)
+        XCTAssertTrue(try Git.diff(for: untracked, in: root, context: 3).contains("+first"))
+        await model.validateAnnotations(changes: [untracked], root: root)
+        XCTAssertTrue(model.annotations.isEmpty)
+    }
+
+    private func initializeRepository() throws {
+        let result = try Git.run(["init", "--quiet"], in: root, changing: true)
+        XCTAssertEqual(result.status, 0, result.text)
+    }
+
+    @MainActor
+    func testOpeningSameNameInAnotherFolderReadsTheNewFile() async throws {
+        _ = NSApplication.shared
+        let model = RepoModel()
+        for folder in ["one", "two"] {
+            let directory = root.appendingPathComponent(folder, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let file = directory.appendingPathComponent("Readme.txt")
+            defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path)) }
+            try Data(folder.utf8).write(to: file)
+            await model.open(.file(file))
+            for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(model.rendered?.lineTexts[LineKey(side: .context, line: 1)], folder)
+        }
+    }
+
+    @MainActor
+    func testAllChangesRendersStagedAndUntrackedFilesBeforeFirstCommit() async throws {
+        _ = NSApplication.shared
+        try initializeRepository()
+        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: root.path)) }
+        try Data("staged".utf8).write(to: root.appendingPathComponent("A.txt"))
+        let staged = try Git.run(["add", "--", "A.txt"], in: root, changing: true)
+        XCTAssertEqual(staged.status, 0, staged.text)
+        try Data("untracked".utf8).write(to: root.appendingPathComponent("B.txt"))
+        let model = RepoModel()
+        await model.open(.repository(root))
+        model.setShowsAllChanges(true)
+        for _ in 0..<150 where model.allChanges == nil && model.allChangesError == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(model.allChangesError)
+        let files = try XCTUnwrap(model.allChanges)
+        XCTAssertEqual(files.map(\.id), ["A.txt", "B.txt"])
+        XCTAssertEqual(files.map { $0.diff.lineTexts[LineKey(side: .added, line: 1)] }, ["staged", "untracked"])
+        let rendering = DiffRendering()
+        for file in files {
+            XCTAssertTrue(rendering.canReuse(file.diff, for: file.change, raw: file.diff.rawText))
+            XCTAssertFalse(rendering.canReuse(file.diff, for: file.change, raw: "different"))
+        }
+    }
+
     func testOpeningARepositoryAndItemsInsideIt() throws {
-        let git = Process()
-        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        git.arguments = ["init", "--quiet", root.path]
-        try git.run()
-        git.waitUntilExit()
-        XCTAssertEqual(git.terminationStatus, 0)
+        try initializeRepository()
         let docs = root.appendingPathComponent("docs", isDirectory: true)
         try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
         let file = docs.appendingPathComponent("Read me.md")
@@ -91,9 +169,9 @@ final class DocumentTests: XCTestCase {
         let file = root.appendingPathComponent("Notes.md")
         try "# Heading\n\nA paragraph\n\nLast paragraph".write(to: file, atomically: true, encoding: .utf8)
         let contents = try FileContents(file)
-        let lines = DiffParser.lineTexts(DiffParser.parse(contents.raw))
-        let document = try XCTUnwrap(MarkdownRenderer.document(raw: contents.raw, old: nil, new: contents.text,
-            lineTexts: lines, style: .init(tabWidth: 4, dark: false)))
+        let diff = DiffRenderer.render(contents.raw, changeID: "Notes.md", tabWidth: 4, showHunkHeaders: false)
+        let document = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: nil, new: contents.text,
+            style: .init(tabWidth: 4, dark: false)))
         XCTAssertEqual(document.rows.count, 3)
         XCTAssertTrue(document.changeStarts.isEmpty)
         XCTAssertEqual(document.items(context: 0, unfolded: [], pinned: { _ in false }).count, 3)
@@ -208,12 +286,7 @@ final class DocumentTests: XCTestCase {
     @MainActor
     func testGitSidebarVisibilityIsIndependentOfTheOpenDiff() async throws {
         _ = NSApplication.shared
-        let git = Process()
-        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        git.arguments = ["init", "--quiet", root.path]
-        try git.run()
-        git.waitUntilExit()
-        XCTAssertEqual(git.terminationStatus, 0)
+        try initializeRepository()
         try Data("let x = 1".utf8).write(to: root.appendingPathComponent("New.swift"))
         defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: root.path)) }
         let main = RepoModel()

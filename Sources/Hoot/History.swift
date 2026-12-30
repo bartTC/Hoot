@@ -214,9 +214,7 @@ struct CommitDetailView: View {
                                           viewportWidth: viewport.size.width))
                 }
                 .defaultScrollAnchor(.topLeading)
-                // Where the content is scrolled to sideways (headers follow it); only tracked while
-                // lines don't wrap, so vertical scrolling doesn't redraw anything.
-                // Only the horizontal offset: vertical scrolling shouldn't redraw anything.
+                // Headers follow horizontal movement. Ignore vertical scrolling to avoid redraws.
                 .onScrollGeometryChange(for: CGFloat.self) {
                     $0.contentOffset.x + $0.contentInsets.leading
                 } action: { _, x in

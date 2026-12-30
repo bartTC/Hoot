@@ -32,12 +32,17 @@ All notable changes to Hoot. The format follows
 
 ### Changed
 
+- Large diffs render faster by sharing formatted lines between the unified and split views.
 - Renamed the app to Hoot and its command line tool to `hoot`.
 - On macOS 26 and later, windows use the native glass toolbar and sidebar.
 - A night owl with a red minus and a green plus for eyes replaces the three stars on the app icon.
 
 ### Fixed
 
+- A failed Git read no longer clears line annotations.
+- Diffs with Windows line endings keep the correct line numbers and highlights.
+- Opening a file with the same name in another folder now refreshes the preview.
+- Switching between light and dark mode updates diff highlights even when both use the same theme.
 - Opening the sidebar no longer adds empty space to the right of unwrapped code and diffs.
 - Drop files, folders and Git repositories anywhere in the start window.
 - Leave space below the last line of Markdown, code and diffs, even without a trailing newline.

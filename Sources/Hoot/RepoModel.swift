@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import SwiftUI
-import Syntax
 
 /// A "next/previous change" request (each request is distinct, so repeats trigger again).
 struct ChangeJump: Equatable {
@@ -57,6 +56,10 @@ struct RenderedCommit {
     let files: [CommitFile]
 }
 
+/// Owns the open target, selection and rendered pages of one window.
+///
+/// Each asynchronous loader checks its generation before publishing. A selection
+/// or appearance change can start a newer job while the old one is still reading Git.
 @MainActor
 final class RepoModel: ObservableObject {
     @Published private(set) var target: OpenTarget?
@@ -78,7 +81,7 @@ final class RepoModel: ObservableObject {
     /// switches between them.
     @Published private(set) var worktrees: [Worktree] = []
     @Published private(set) var changes: [FileChange] = []
-    /// Unchanged files, populated only while "Show All Files" is on.
+    /// Unchanged files are loaded on demand for the Files tab.
     @Published private(set) var unchanged: [FileChange] = []
     @Published private(set) var rendered: RenderedDiff? {
         didSet { updateBlameRows() }
@@ -211,6 +214,7 @@ final class RepoModel: ObservableObject {
     /// Every changed file's diff, in list order, while they're shown on one page; nil until
     /// loaded.
     @Published private(set) var allChanges: [CommitFile]?
+    @Published private(set) var allChangesError: String?
     private var allChangesGeneration = 0
     /// The blame column of each file shown on one page, by file (while "Show Blame" is on).
     @Published private(set) var allBlameRows: [String: BlameRows] = [:]
@@ -230,7 +234,7 @@ final class RepoModel: ObservableObject {
         guard isRepository, let root else { return }
         let limit = historyLimit
         let commits = (try? await Task.detached { try Git.log(in: root, limit: limit) }.value) ?? []
-        guard root == self.root else { return }
+        guard root == self.root, historyLimit == limit else { return }
         if self.commits != commits { self.commits = commits }
         historyLoaded = true
         if selectedCommit == nil { selectedCommit = commits.first?.id }
@@ -267,7 +271,7 @@ final class RepoModel: ObservableObject {
         let target: String?
         if let selection, let i = files.firstIndex(of: selection) {
             target = forward ? files[safe: i + 1] : files[safe: i - 1]
-        } else if let selection {   // an unchanged file (Show All Files): the nearest change
+        } else if let selection {   // an unchanged file on the Files tab, so find the nearest change
             target = forward ? files.first { Git.treeOrder(selection, $0) }
                              : files.last { Git.treeOrder($0, selection) }
         } else {
@@ -304,6 +308,8 @@ final class RepoModel: ObservableObject {
         unchanged = []
         rendered = nil
         allChanges = nil
+        allChangesError = nil
+        allChangesGeneration += 1
         branch = ""
         worktrees = []
         didInitialSelection = false
@@ -322,7 +328,13 @@ final class RepoModel: ObservableObject {
         let store = AnnotationStore.shared(for: target.url)
         annotationStore = store
         annotationSubscription = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
-        selection = target.isFile ? target.url.lastPathComponent : select
+        let next = target.isFile ? target.url.lastPathComponent : select
+        if selection == next {
+            // The same relative path in a different folder still needs a fresh read.
+            loadDiff()
+        } else {
+            selection = next
+        }
         guard let root else { return }
         watch(root)
         if isFileWindow && !isRepository && (folderTree == nil || sameFolder) {
@@ -446,85 +458,6 @@ final class RepoModel: ObservableObject {
         if selectedCommit != nil { loadCommit() }
     }
 
-    /// Highlights both whole file versions (so multi-line strings/comments are right even when a
-    /// hunk starts inside one); diff lines then pick their colors by line number.
-    nonisolated private static func syntax(for change: FileChange, in root: URL,
-                                           styledScopes: Set<String>) -> DiffRenderer.Syntax {
-        syntax(path: change.path, styledScopes: styledScopes,
-               old: { oldText(of: change, in: root) }, new: { newText(of: change, in: root) })
-    }
-
-    /// Whether a scope, or one it belongs to ("keyword" for "keyword.control"), is among those.
-    nonisolated private static func isStyled(in styledScopes: Set<String>) -> (String) -> Bool {
-        { scope in
-            var key = Substring(scope)
-            while true {
-                if styledScopes.contains(String(key)) { return true }
-                guard let dot = key.lastIndex(of: ".") else { return false }
-                key = key[..<dot]
-            }
-        }
-    }
-
-    /// What renders a Markdown file's diff, the same for every file of a page.
-    private struct MarkdownSetup {
-        let tabWidth: Int
-        let syntaxEnabled: Bool
-        let styler: ThemeStyler
-        let dark: Bool
-        let styledScopes: Set<String>
-    }
-
-    /// A Markdown file's diff with the file rendered (see `MarkdownRenderer`); nil when it can't
-    /// be rendered (too large, not parsed) and is shown as source.
-    ///
-    /// - Parameters:
-    ///   - raw: the file's diff with the whole file as context.
-    ///   - old: the file before the change, nil when it didn't exist.
-    ///   - new: the file after the change, nil when it is deleted.
-    nonisolated private static func renderedMarkdown(_ raw: String, change: FileChange, setup: MarkdownSetup,
-                                                     old: () -> String?, new: () -> String?) -> RenderedDiff? {
-        var diff = DiffRenderer.render(raw, changeID: change.id, tabWidth: setup.tabWidth,
-                                       showHunkHeaders: false, syntaxEnabled: setup.syntaxEnabled,
-                                       styler: setup.styler, dark: setup.dark)
-        diff.markdownRequested = true
-        // Nothing to render: the views say so, as for any other file.
-        if diff.isBinary || diff.unified.isEmpty { return diff }
-        let style = MarkdownRenderer.Style(styler: setup.styler, tabWidth: setup.tabWidth, dark: setup.dark,
-                                           isStyled: setup.syntaxEnabled ? isStyled(in: setup.styledScopes) : nil)
-        diff.markdown = MarkdownRenderer.document(raw: raw, old: old(), new: new(), lineTexts: diff.lineTexts,
-                                                  style: style)
-        return diff.markdown == nil ? nil : diff
-    }
-
-    /// The file at HEAD, nil when the change has no old version.
-    nonisolated private static func oldText(of change: FileChange, in root: URL) -> String? {
-        guard !change.isUntracked, !change.isUnchanged, change.status != "A" else { return nil }
-        return Git.show(change.oldPath ?? change.path, in: root)
-    }
-
-    /// The file in the working tree, nil when it is deleted.
-    nonisolated private static func newText(of change: FileChange, in root: URL) -> String? {
-        guard change.status != "D" else { return nil }
-        return FileManager.default.contents(atPath: root.appendingPathComponent(change.path).path)
-            .map { String(decoding: $0, as: UTF8.self) }
-    }
-
-    /// Syntax tokens of a file's old and new version (each nil when that version doesn't exist).
-    nonisolated private static func syntax(path: String, styledScopes: Set<String>,
-                                           old: () -> String?, new: () -> String?) -> DiffRenderer.Syntax {
-        guard let language = SyntaxLanguage.detect(path: path) else { return .none }
-        let isStyled = isStyled(in: styledScopes)
-        var result = DiffRenderer.Syntax()
-        if let new = new() {
-            result.new = syntaxHighlighter.lineTokens(for: new, language: language, isStyled: isStyled)
-        }
-        if let old = old() {
-            result.old = syntaxHighlighter.lineTokens(for: old, language: language, isStyled: isStyled)
-        }
-        return result
-    }
-
     private func loadDiff() {
         loadBlame()
         diffGeneration += 1
@@ -535,68 +468,25 @@ final class RepoModel: ObservableObject {
             return
         }
         let previous = rendered
-        let document = change.isUnchanged
-        let tabWidth = FontPrefs.currentTabWidth
-        let syntaxEnabled = UserDefaults.standard.object(forKey: "syntaxHighlighting") as? Bool ?? true
-        // Rendered Markdown is the whole file (a section of it can't be rendered on its own).
-        let wantsMarkdown = MarkdownRenderer.isOn && MarkdownRenderer.handles(change.path)
-        let context = wantsMarkdown ? DiffContext.wholeFile : DiffContext.current
-        // Theme for the current appearance; scopes styled by either theme are kept when
-        // highlighting (so switching appearance only needs a re-render).
-        let isDark = ThemePrefs.systemIsDark
-        let theme = ThemeStore.shared.theme(named: ThemePrefs.name(dark: isDark))
-        let styledScopes = ThemeStore.shared.theme(named: ThemePrefs.name(dark: false)).syntaxScopes
-            .union(ThemeStore.shared.theme(named: ThemePrefs.name(dark: true)).syntaxScopes)
+        let rendering = DiffRendering()
         Task {
-            let contents: FileContents?
             do {
-                contents = document ? try await Task.detached {
-                    try FileContents(root.appendingPathComponent(change.path))
-                }.value : nil
+                let (diff, modified) = try await Task.detached { () throws -> (RenderedDiff?, Date?) in
+                    let contents = change.isUnchanged ? try FileContents(root.appendingPathComponent(change.path)) : nil
+                    let raw = try contents?.raw ?? Git.diff(for: change, in: root, context: rendering.context(for: change))
+                    // Binary files share a placeholder patch. Refresh the image even on a cache hit.
+                    let modified = contents?.text == nil ? contents?.modified : nil
+                    if let previous, rendering.canReuse(previous, for: change, raw: raw) { return (nil, modified) }
+                    return (rendering.workingTree(change, raw: raw, in: root, contents: contents), modified)
+                }.value
+                guard generation == diffGeneration else { return }
+                if let modified, imageRevision != modified { imageRevision = modified }
+                if let diff { rendered = diff }
             } catch {
                 guard generation == diffGeneration else { return }
                 documentError = error.localizedDescription
                 rendered = nil
-                return
             }
-            guard generation == diffGeneration else { return }
-            if let contents, contents.text == nil, imageRevision != contents.modified {
-                imageRevision = contents.modified
-            }
-            let result = await Task.detached { () -> RenderedDiff? in
-                let raw = contents?.raw ?? (try? Git.diff(for: change, in: root, context: context)) ?? ""
-                // Unchanged since last time: keep the current rows (cheap refresh-on-focus).
-                if previous?.changeID == change.id, previous?.rawText == raw,
-                   previous?.tabWidth == tabWidth, previous?.syntaxEnabled == syntaxEnabled,
-                   previous?.themeName == theme.name, previous?.markdownRequested == wantsMarkdown { return nil }
-                let styler = ThemeStyler(theme: theme)
-                func currentText() -> String? {
-                    if let contents { return contents.text }
-                    return Self.newText(of: change, in: root)
-                }
-                if wantsMarkdown {
-                    let setup = MarkdownSetup(tabWidth: tabWidth, syntaxEnabled: syntaxEnabled, styler: styler,
-                                              dark: isDark, styledScopes: styledScopes)
-                    if let diff = Self.renderedMarkdown(raw, change: change, setup: setup,
-                                                        old: { Self.oldText(of: change, in: root) },
-                                                        new: currentText) { return diff }
-                }
-                if syntaxEnabled, let patch = contents?.renderedPatch(raw: raw, change: change, tabWidth: tabWidth,
-                                                                      styler: styler, dark: isDark) {
-                    return patch
-                }
-                let syntax = syntaxEnabled ? Self.syntax(path: change.path, styledScopes: styledScopes,
-                    old: { Self.oldText(of: change, in: root) },
-                    new: currentText) : .none
-                var diff = DiffRenderer.render(raw, changeID: change.id, tabWidth: tabWidth,
-                                               showHunkHeaders: !change.isUnchanged && context != DiffContext.wholeFile,
-                                               syntax: syntax, syntaxEnabled: syntaxEnabled,
-                                               styler: styler, dark: isDark)
-                diff.markdownRequested = wantsMarkdown
-                return diff
-            }.value
-            guard generation == diffGeneration, let result else { return }
-            rendered = result
         }
     }
 }
@@ -615,6 +505,7 @@ extension RepoModel {
         wantsAllChanges = on
         tooManyChanges = false
         allChanges = nil
+        allChangesError = nil
         allChangesGeneration += 1
         if on { loadAllChanges() } else { loadAllBlame() }
     }
@@ -648,64 +539,48 @@ extension RepoModel {
             return
         }
         let previous = allChanges ?? []
-        let tabWidth = FontPrefs.currentTabWidth
-        let syntaxEnabled = UserDefaults.standard.object(forKey: "syntaxHighlighting") as? Bool ?? true
-        let context = DiffContext.current
-        let renderMarkdown = MarkdownRenderer.isOn
-        let isDark = ThemePrefs.systemIsDark
-        let theme = ThemeStore.shared.theme(named: ThemePrefs.name(dark: isDark))
-        let styledScopes = ThemeStore.shared.theme(named: ThemePrefs.name(dark: false)).syntaxScopes
-            .union(ThemeStore.shared.theme(named: ThemePrefs.name(dark: true)).syntaxScopes)
+        let rendering = DiffRendering()
         Task {
-            let result = await Task.detached { () -> Result<[CommitFile]?, TooManyChanges> in
-                let highlight = syntaxEnabled
+            let result = await Task.detached { () -> Result<[CommitFile]?, PageError> in
                 let old = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                 var changed = previous.map(\.change) != changes
                 // The diffs first: too many lines are not rendered at all.
                 var lines = 0
                 var raws: [String] = []
+                // An unborn repository uses the empty tree. Probe once for the entire page.
+                lazy var base = Git.base(in: root)
                 for change in changes {
-                    // A rendered Markdown file is the whole file (as when it is shown alone).
-                    let wantsMarkdown = renderMarkdown && MarkdownRenderer.handles(change.path)
-                    let raw = (try? Git.diff(for: change, in: root,
-                                             context: wantsMarkdown ? DiffContext.wholeFile : context)) ?? ""
-                    lines += raw.utf8.reduce(0) { $1 == UInt8(ascii: "\n") ? $0 + 1 : $0 }
-                    guard lines <= Self.allChangesLineLimit else { return .failure(TooManyChanges()) }
+                    let raw: String
+                    do {
+                        raw = try Git.diff(for: change, in: root, context: rendering.context(for: change),
+                                           baseRevision: change.isUntracked ? nil : base)
+                    } catch {
+                        return .failure(.readFailed(error.localizedDescription))
+                    }
+                    lines += raw.utf8.count(where: { $0 == UInt8(ascii: "\n") })
+                    guard lines <= Self.allChangesLineLimit else { return .failure(.tooManyChanges) }
                     raws.append(raw)
                 }
-                let setup = MarkdownSetup(tabWidth: tabWidth, syntaxEnabled: highlight,
-                                          styler: ThemeStyler(theme: theme), dark: isDark, styledScopes: styledScopes)
                 let files = zip(changes, raws).map { change, raw -> CommitFile in
-                    let wantsMarkdown = renderMarkdown && MarkdownRenderer.handles(change.path)
-                    if let was = old[change.id], was.change == change, was.diff.rawText == raw,
-                       was.diff.tabWidth == tabWidth, was.diff.syntaxEnabled == highlight,
-                       was.diff.themeName == theme.name, was.diff.markdownRequested == wantsMarkdown { return was }
+                    if let was = old[change.id], was.change == change,
+                       rendering.canReuse(was.diff, for: change, raw: raw) { return was }
                     changed = true
-                    var raw = raw
-                    if wantsMarkdown {
-                        if let diff = Self.renderedMarkdown(raw, change: change, setup: setup,
-                                                            old: { Self.oldText(of: change, in: root) },
-                                                            new: { Self.newText(of: change, in: root) }) {
-                            return CommitFile(change: change, diff: diff)
-                        }
-                        // Shown as source after all: with the context every other file has.
-                        raw = (try? Git.diff(for: change, in: root, context: context)) ?? ""
+                    let diff = rendering.workingTree(change, raw: raw, in: root) {
+                        (try? Git.diff(for: change, in: root, context: rendering.context,
+                                       baseRevision: change.isUntracked ? nil : base)) ?? raw
                     }
-                    let syntax = highlight ? Self.syntax(for: change, in: root, styledScopes: styledScopes) : .none
-                    var diff = DiffRenderer.render(raw, changeID: change.id, tabWidth: tabWidth,
-                                                   showHunkHeaders: context != DiffContext.wholeFile,
-                                                   syntax: syntax, syntaxEnabled: highlight,
-                                                   styler: setup.styler, dark: isDark)
-                    diff.markdownRequested = wantsMarkdown
                     return CommitFile(change: change, diff: diff)
                 }
                 return .success(changed ? files : nil)
             }.value
             guard generation == allChangesGeneration, wantsAllChanges else { return }
             switch result {
-            case .failure:
+            case .failure(.tooManyChanges):
                 setTooManyChanges(true)
+            case .failure(.readFailed(let message)):
+                allChangesError = message
             case .success(let files):
+                if allChangesError != nil { allChangesError = nil }
                 setTooManyChanges(false)
                 if let files { allChanges = files } else if allChanges == nil { allChanges = previous }
                 loadAllBlame()
@@ -713,7 +588,10 @@ extension RepoModel {
         }
     }
 
-    private struct TooManyChanges: Error {}
+    private enum PageError: Error {
+        case tooManyChanges
+        case readFailed(String)
+    }
 
     fileprivate func loadCommit() {
         commitGeneration += 1
@@ -723,45 +601,16 @@ extension RepoModel {
             renderedCommit = nil
             return
         }
-        let tabWidth = FontPrefs.currentTabWidth
-        let syntaxEnabled = UserDefaults.standard.object(forKey: "syntaxHighlighting") as? Bool ?? true
-        let context = DiffContext.current
-        let renderMarkdown = MarkdownRenderer.isOn
-        let isDark = ThemePrefs.systemIsDark
-        let theme = ThemeStore.shared.theme(named: ThemePrefs.name(dark: isDark))
-        let styledScopes = ThemeStore.shared.theme(named: ThemePrefs.name(dark: false)).syntaxScopes
-            .union(ThemeStore.shared.theme(named: ThemePrefs.name(dark: true)).syntaxScopes)
+        let rendering = DiffRendering()
         Task {
             let result = await Task.detached { () -> Result<RenderedCommit, Error> in
                 Result {
-                    let details = try Git.commitDetails(hash, in: root, context: context)
-                    let parent = details.parents.first
-                    // A commit of very many files is shown plain: no colors, Markdown as source.
-                    let fewFiles = details.files.count <= Self.highlightFileLimit
-                    let highlight = syntaxEnabled && fewFiles
-                    let setup = MarkdownSetup(tabWidth: tabWidth, syntaxEnabled: highlight,
-                                              styler: ThemeStyler(theme: theme), dark: isDark,
-                                              styledScopes: styledScopes)
-                    let files = details.files.map { file -> CommitFile in
-                        let change = file.change
-                        let old = { () -> String? in
-                            guard change.status != "A", let parent else { return nil }
-                            return Git.show(change.oldPath ?? change.path, at: parent, in: root)
-                        }
-                        let new = { change.status == "D" ? nil : Git.show(change.path, at: hash, in: root) }
-                        // A rendered Markdown file is the whole file, whatever the context is.
-                        if renderMarkdown, fewFiles, MarkdownRenderer.handles(change.path),
-                           let whole = Git.commitPatch(of: change, in: hash, root: root, context: DiffContext.wholeFile),
-                           let diff = Self.renderedMarkdown(whole, change: change, setup: setup, old: old, new: new) {
-                            return CommitFile(change: change, diff: diff)
-                        }
-                        let syntax = !highlight ? .none : Self.syntax(
-                            path: change.path, styledScopes: styledScopes, old: old, new: new)
-                        let diff = DiffRenderer.render(file.patch, changeID: change.id, tabWidth: tabWidth,
-                                                       showHunkHeaders: context != DiffContext.wholeFile,
-                                                       syntax: syntax, syntaxEnabled: highlight,
-                                                       styler: setup.styler, dark: isDark)
-                        return CommitFile(change: change, diff: diff)
+                    let details = try Git.commitDetails(hash, in: root, context: rendering.context)
+                    let plain = details.files.count > Self.highlightFileLimit
+                    let files = details.files.map { file in
+                        let diff = rendering.committed(file.change, patch: file.patch, in: details,
+                                                       root: root, plain: plain)
+                        return CommitFile(change: file.change, diff: diff)
                     }
                     return RenderedCommit(hash: details.hash, parents: details.parents, author: details.author,
                                           email: details.email, date: details.date, subject: details.subject,
@@ -825,11 +674,6 @@ struct BlameRows: Equatable {
     let split: [Int: BlameCell]
 }
 
-extension FileChange {
-    /// The file existed at HEAD, so its lines there can be blamed.
-    var hasBase: Bool { !isUntracked && status != "A" }
-}
-
 extension RepoModel {
     static let showBlameKey = "showBlame"
 
@@ -847,6 +691,7 @@ extension RepoModel {
         if blame?.changeID != change.id { blame = nil }
         Task {
             guard let head = await Task.detached(operation: { Git.headHash(in: root) }).value else { return }
+            guard generation == blameGeneration, root == self.root else { return }
             let key = head + ":" + path
             var lines = blameCache[key]
             if lines == nil {
@@ -915,14 +760,16 @@ extension RepoModel {
         }
         Task {
             guard let head = await Task.detached(operation: { Git.headHash(in: root) }).value else { return }
+            guard generation == allBlameGeneration, root == self.root else { return }
             func key(_ file: CommitFile) -> String { head + ":" + (file.change.oldPath ?? file.change.path) }
             let missing = files.filter { blameCache[key($0)] == nil }.map { $0.change.oldPath ?? $0.change.path }
             let loaded = await Task.detached { missing.map { ($0, Git.blame($0, at: head, in: root)) } }.value
+            guard generation == allBlameGeneration, root == self.root else { return }
             if blameCache.count + loaded.count > 300 {
-                blameCache = blameCache.filter { entry in files.contains { key($0) == entry.key } }
+                let visible = Set(files.map(key))
+                blameCache = blameCache.filter { visible.contains($0.key) }
             }
             for (path, lines) in loaded { blameCache[head + ":" + path] = lines }
-            guard generation == allBlameGeneration, root == self.root else { return }
             var rows: [String: BlameRows] = [:]
             for file in files {
                 if let lines = blameCache[key(file)] { rows[file.id] = Self.blameRows(for: file.diff, lines: lines) }
