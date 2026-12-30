@@ -187,7 +187,9 @@ enum BuiltinThemes {
     ])
 
     private static func make(_ name: String, _ colors: [String: UInt32]) -> SyntaxTheme {
-        SyntaxTheme(name: name, styles: colors.mapValues { ThemeStyle(fg: NSColor(hex: $0)) })
+        var styles = colors.mapValues { ThemeStyle(fg: NSColor(hex: $0)) }
+        styles["keyword"]?.bold = true
+        return SyntaxTheme(name: name, styles: styles)
     }
 }
 
@@ -520,27 +522,13 @@ struct ThemePreview: View {
     var body: some View {
         let theme = ThemeStore.shared.theme(named: themeName)
         let styler = ThemeStyler(theme: theme)
-        let scopes = theme.syntaxScopes
-        let lines = syntaxHighlighter.lineTokens(for: Self.sample, language: .python, isStyled: { scope in
-            var key = Substring(scope)
-            while true {
-                if scopes.contains(String(key)) { return true }
-                guard let dot = key.lastIndex(of: ".") else { return false }
-                key = key[..<dot]
-            }
-        }) ?? []
-        let text = Self.sample.components(separatedBy: "\n").enumerated().map { index, line -> AttributedString in
-            let chars = Array(line)
-            var result = AttributedString(line)
-            for run in index < lines.count ? lines[index] : [] {
-                guard let style = styler.style(for: run.scope), let fg = style.fg,
-                      run.range.upperBound <= chars.count else { continue }
-                let start = result.characters.index(result.startIndex, offsetBy: run.range.lowerBound)
-                let end = result.characters.index(start, offsetBy: run.range.count)
-                result[start..<end].foregroundColor = Color(nsColor: fg)
-                if style.italic { result[start..<end].inlinePresentationIntent = .emphasized }
-            }
-            return result
+        let lines = syntaxHighlighter.lineTokens(for: Self.sample, language: .python) {
+            theme.style(for: $0) != nil
+        } ?? []
+        let text = Self.sample.components(separatedBy: "\n").enumerated().map { index, line in
+            DiffRenderer.attributed(DiffLine(kind: .context, text: line, oldNo: nil, newNo: nil),
+                                    highlight: nil, tokens: lines[safe: index] ?? [],
+                                    styler: styler, tabWidth: FontPrefs.defaultTabWidth)
         }
         VStack(alignment: .leading, spacing: 2) {
             ForEach(text.indices, id: \.self) { Text(text[$0]) }

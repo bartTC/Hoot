@@ -32,6 +32,7 @@ All notable changes to Hoot. The format follows
 
 ### Changed
 
+- Xcode Light and Xcode Dark now show syntax keywords in bold.
 - Large diffs render faster by sharing formatted lines between the unified and split views.
 - Renamed the app to Hoot and its command line tool to `hoot`.
 - On macOS 26 and later, windows use the native glass toolbar and sidebar.

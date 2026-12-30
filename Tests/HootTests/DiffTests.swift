@@ -3,6 +3,30 @@ import XCTest
 @testable import Hoot
 
 final class DiffTests: XCTestCase {
+    func testXcodeThemesBoldSwiftKeywordsOnly() throws {
+        let source = """
+        import AppKit
+        struct EditSession {
+            let note = "func"
+            func save() {} // let
+        }
+        """
+        for theme in [BuiltinThemes.xcodeLight, BuiltinThemes.xcodeDark] {
+            let tokens = try XCTUnwrap(syntaxHighlighter.lineTokens(for: source, language: .swift) {
+                theme.style(for: $0) != nil
+            })
+            let styler = ThemeStyler(theme: theme)
+            let bold = source.components(separatedBy: "\n").enumerated().flatMap { index, line in
+                let text = DiffRenderer.attributed(DiffLine(kind: .context, text: line, oldNo: nil, newNo: nil),
+                                                   highlight: nil, tokens: tokens[safe: index] ?? [],
+                                                   styler: styler, tabWidth: 4)
+                return text.runs.filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+                    .map { String(text[$0.range].characters) }
+            }
+            XCTAssertEqual(bold, ["import", "struct", "let", "func"], theme.name)
+        }
+    }
+
     func testSplitAndUnifiedRowsShareHighlightsAndKeepOriginalLineNumbers() {
         let raw = "@@ -3,3 +4,4 @@\n-\tlet n = 1\r\n-\tremoved\r\n+\tlet n = 2\r\n keep\r\n"
             + "+last\r\n+end\r\n\\ No newline at end of file\n"
