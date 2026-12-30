@@ -261,8 +261,14 @@ enum MarkdownRenderer {
     static let key = "renderMarkdown"
     /// Larger files are shown as source.
     static let maxBytes = 400_000
-    /// Widest the text is set (points): lines of prose stay readable in a wide window.
-    static let maxWidth: CGFloat = 760
+    static let fullWidthKey = "fullWidthMarkdown"
+    static let readableWidth: CGFloat = 760
+
+    /// The app and Quick Look share the column choice, but have different margins.
+    static func columnWidth(available: CGFloat, fullWidth: Bool) -> CGFloat {
+        let width = max(120, available)
+        return fullWidth ? width : min(readableWidth, width)
+    }
 
     /// View → Render Markdown.
     static var isOn: Bool {

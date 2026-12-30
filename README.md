@@ -53,7 +53,10 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
   just the changed parts or the whole file.
 - **All changes on one page:** Show All Changes (⇧⌘A) lists every file's changes one after
   another, for an overview of a small change that touches several files.
-- **Markdown properties** — expand or collapse YAML front matter in JustReview and Quick Look.
+- **Markdown width** — choose View → Full-Width Markdown or click the horizontal arrows in
+  the toolbar while reading a Markdown file. Turn it off to return to the default reading
+  column. JustReview remembers your choice across windows and in Quick Look.
+- **Markdown properties** — JustReview and Quick Look display YAML front matter above the text.
   Text values support inline Markdown. Lists appear as chips and booleans as read-only
   checkboxes. Changed front matter and unsupported YAML stay visible as source.
 - **Rendered Markdown:** Markdown files are shown rendered, with headings, lists, definition

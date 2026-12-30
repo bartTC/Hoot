@@ -77,6 +77,7 @@ struct AppCommands: Commands {
     @AppStorage(RepoModel.showAllChangesKey) private var showAllChanges = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
+    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
     @AppStorage("annotationsCollapsed") private var annotationsCollapsed = false
 
     /// The diff area shows one file, and it is a rendered Markdown file: what is about lines of
@@ -145,6 +146,7 @@ struct AppCommands: Commands {
             }
             Toggle("Render Markdown", isOn: $renderMarkdown)
                 .keyboardShortcut("m", modifiers: [.shift, .command])
+            Toggle("Full-Width Markdown", isOn: $fullWidthMarkdown)
             Toggle("Show Line Numbers", isOn: $showLineNumbers)
             Toggle("Wrap Lines", isOn: $wrapLines)
                 .keyboardShortcut("z", modifiers: .option)

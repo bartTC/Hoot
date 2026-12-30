@@ -68,9 +68,22 @@ final class DocumentTests: XCTestCase {
             XCTAssertEqual(view.fittingSize.width, 2 * width + 16)
         }
         for layout in DiffMode.allCases {
-            let wider = MarkdownRenderer.contentWidth(in: 600, gutter: hidden, layout: layout, blame: 80)
-            let narrower = MarkdownRenderer.contentWidth(in: 600, gutter: visible, layout: layout, blame: 80)
+            let wider = MarkdownRenderer.contentWidth(in: 600, gutter: hidden, layout: layout, blame: 80, fullWidth: false)
+            let narrower = MarkdownRenderer.contentWidth(in: 600, gutter: visible, layout: layout, blame: 80, fullWidth: false)
             XCTAssertEqual(wider - narrower, visible)
+        }
+    }
+
+    func testMarkdownWidthFitsTheAvailableColumn() {
+        for layout in DiffMode.allCases {
+            func width(_ side: CGFloat, full: Bool) -> CGFloat {
+                let viewport = (layout == .split ? 2 * side + 1 : side) + 80
+                return MarkdownRenderer.contentWidth(in: viewport, gutter: 40, layout: layout,
+                                                     blame: 80, fullWidth: full)
+            }
+            XCTAssertEqual(width(1200, full: false), 760)
+            XCTAssertEqual(width(1200, full: true), 1200 - 40 - 16 - 30)
+            XCTAssertEqual(width(500, full: false), width(500, full: true))
         }
     }
 

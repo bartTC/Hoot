@@ -29,6 +29,7 @@ struct AllChangesView: View {
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
+    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -131,7 +132,8 @@ struct AllChangesView: View {
                                        column: column, theme: theme, lineMode: lineMode)
                         .environment(\.diffBlameWidth, blameWidth)
                         .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
-                            in: viewport.size.width, gutter: gutter, layout: mode, blame: blameWidth))
+                            in: viewport.size.width, gutter: gutter, layout: mode, blame: blameWidth,
+                            fullWidth: fullWidthMarkdown))
                         .frame(width: scrollsSideways ? max(viewport.size.width, contentWidth) : nil,
                                alignment: .topLeading)
                     }

@@ -8,7 +8,9 @@ All notable changes to JustReview. The format follows
 
 ### Added
 
-- Render YAML front matter as collapsible properties in Markdown and Quick Look, with
+- Switch between a readable column and full-width Markdown in the toolbar or with
+  View → Full-Width Markdown. Quick Look follows the same choice.
+- Render YAML front matter as properties in Markdown and Quick Look, with
   tags, checkboxes and inline formatting. Edited front matter keeps its line-by-line diff.
 - Press Space in Finder to preview rendered Markdown (`.md`, `.markdown`) and highlighted
   patches (`.diff`, `.patch`) with JustReview’s fonts and line number setting.

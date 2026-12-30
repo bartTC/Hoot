@@ -10,6 +10,7 @@ struct ContentView: View {
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(RepoModel.showAllChangesKey) private var showAllChanges = false
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
+    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
 
     /// The diff area shows one file, and it is a rendered Markdown file: what is about lines of
     /// code (wrapping, blame) has nothing to act on.
@@ -87,12 +88,19 @@ struct ContentView: View {
                 .toggleStyle(.button)
                 .help("Show Markdown files rendered instead of as source (⇧⌘M)")
 
-                Toggle(isOn: $wrapLines) {
-                    Label("Wrap Lines", systemImage: "arrow.turn.down.left")
+                if rendersMarkdownAlone {
+                    Toggle(isOn: $fullWidthMarkdown) {
+                        Label("Full-Width Markdown", systemImage: "arrow.left.and.right")
+                    }
+                    .toggleStyle(.button)
+                    .help(fullWidthMarkdown ? "Use a readable Markdown column" : "Use the full width for Markdown")
+                } else {
+                    Toggle(isOn: $wrapLines) {
+                        Label("Wrap Lines", systemImage: "arrow.turn.down.left")
+                    }
+                    .toggleStyle(.button)
+                    .help("Wrap long lines (⌥Z)")
                 }
-                .toggleStyle(.button)
-                .help("Wrap long lines (⌥Z)")
-                .disabled(rendersMarkdownAlone)
 
                 if model.isRepository {
                     Toggle(isOn: $showBlame) {
@@ -367,6 +375,7 @@ struct DiffDetailView: View {
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
+    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -579,7 +588,8 @@ struct DiffDetailView: View {
                     .environment(\.diffBlameWidth, blameWidth)
                     .environment(\.diffBlameOpensCommit, showsFileList)
                     .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
-                        in: viewport.size.width, gutter: gutter, layout: layout, blame: nil))
+                        in: viewport.size.width, gutter: gutter, layout: layout, blame: nil,
+                        fullWidth: fullWidthMarkdown))
                     .frame(width: lineMode == .scroll ? max(viewport.size.width, contentWidth) : nil,
                            alignment: .topLeading)
                 }

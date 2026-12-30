@@ -189,16 +189,17 @@ extension EnvironmentValues {
 }
 
 private struct MarkdownWidthKey: EnvironmentKey {
-    static let defaultValue = MarkdownRenderer.maxWidth
+    static let defaultValue = MarkdownRenderer.readableWidth
 }
 
 extension MarkdownRenderer {
-    /// Width for a block's content in a diff area of a width: what the line number, the marker
-    /// and the margins leave of it (of half of it, side by side), and no more than `maxWidth`.
-    static func contentWidth(in width: CGFloat, gutter: CGFloat, layout: DiffMode, blame: CGFloat?) -> CGFloat {
+    /// Fit the column to one side of the diff, excluding its gutter, marker and margins.
+    static func contentWidth(in width: CGFloat, gutter: CGFloat, layout: DiffMode, blame: CGFloat?,
+                             fullWidth: Bool) -> CGFloat {
         let area = width - (blame ?? 0)
         let side = layout == .split ? (area - 1) / 2 : area
-        return min(maxWidth, max(side - (gutter + MarkdownCell.markerWidth) - MarkdownCell.margins, 120))
+        let available = side - gutter - MarkdownCell.markerWidth - MarkdownCell.margins
+        return columnWidth(available: available, fullWidth: fullWidth)
     }
 }
 
@@ -305,18 +306,6 @@ private struct MarkdownNoteItem: View {
     }
 }
 
-/// Expand a collapsed property section when Find jumps to one of its keys or values.
-private struct PropertyReveal: ViewModifier {
-    @ObservedObject var find: FindState
-    let slot: FindSlot
-
-    func body(content: Content) -> some View {
-        let target = find.reveal?.match.slot
-        let matches = target?.file == slot.file && target?.row == slot.row && target?.column == slot.column
-        content.environment(\.revealProperty, matches ? find.reveal?.nonce : nil)
-    }
-}
-
 /// A block with its line number, as one row or one half of a row. It is marked and annotated
 /// like a line of a diff; the note is on the block's source lines.
 private struct MarkdownCell: View {
@@ -346,17 +335,10 @@ private struct MarkdownCell: View {
             Text(DiffStyle.marker(row.change))
                 .foregroundStyle(numberTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
                 .frame(width: Self.markerWidth)
-            let content = MarkdownBlock(row: row, width: width, linePadding: linePadding) { text, cell in
+            MarkdownBlock(row: row, width: width, linePadding: linePadding) { text, cell in
                 FindableText(find: model.find, text: text, slot: findSlot(cell: cell))
             } picture: { source, alt in
                 MarkdownImage(root: model.root, path: path, source: source, alt: alt, maxWidth: width)
-            }
-            Group {
-                if case .properties = row.content {
-                    content.modifier(PropertyReveal(find: model.find, slot: findSlot()))
-                } else {
-                    content
-                }
             }
             .padding(.leading, 14)
             .padding(.trailing, 16)

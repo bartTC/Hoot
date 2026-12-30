@@ -43,37 +43,24 @@ struct FrontMatter {
     }
 }
 
-extension EnvironmentValues {
-    @Entry var revealProperty: UUID?
-}
-
 struct FrontMatterView<Label: View>: View {
     let properties: FrontMatter
     let width: CGFloat
     let size: CGFloat
     @ViewBuilder let label: (AttributedString, Int) -> Label
-    @Environment(\.revealProperty) private var reveal
-    @State private var expanded = true
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            VStack(alignment: .leading, spacing: size * 0.9) {
-                ForEach(properties.fields, id: \.key) { field in
-                    property(field)
-                }
+        VStack(alignment: .leading, spacing: size * 0.9) {
+            ForEach(properties.fields, id: \.key) { field in
+                property(field)
             }
-            .padding(.top, size)
-            .padding(.bottom, 4)
-        } label: {
-            Text("Properties").fontWeight(.semibold)
         }
-        .padding(.vertical, size)
+        .padding(.vertical, size + 4)
         .frame(maxWidth: width, alignment: .leading)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
         }
         .padding(.bottom, 6)
-        .onChange(of: reveal, initial: true) { if reveal != nil { expanded = true } }
     }
 
     private func property(_ field: FrontMatter.Field) -> some View {

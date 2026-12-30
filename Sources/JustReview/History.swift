@@ -115,6 +115,7 @@ struct CommitDetailView: View {
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
+    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -215,7 +216,8 @@ struct CommitDetailView: View {
                                    column: column, theme: theme, lineMode: lineMode)
                     .environment(\.diffAnnotatable, false)
                     .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
-                        in: viewport.size.width, gutter: gutter, layout: mode, blame: nil))
+                        in: viewport.size.width, gutter: gutter, layout: mode, blame: nil,
+                        fullWidth: fullWidthMarkdown))
                     .frame(width: scrollsSideways ? max(viewport.size.width, contentWidth) : nil,
                            alignment: .topLeading)
                 }
