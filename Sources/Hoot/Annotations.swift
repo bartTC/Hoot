@@ -135,9 +135,10 @@ extension RepoModel {
         if alert.runModal() == .alertFirstButtonReturn { annotations.removeAll { ids.contains($0.id) } }
     }
 
-    /// What Copy puts on the clipboard (see `AnnotationStore.markdown`).
+    /// Read the global prefix at copy time, including in windows opened before it changed.
     var annotationsMarkdown: String {
-        annotationStore?.markdown(for: paneAnnotations) ?? ""
+        AnnotationCopy.markdown(for: paneAnnotations,
+                                prefix: UserDefaults.standard.string(forKey: AnnotationCopy.prefixKey) ?? "")
     }
 
     /// Copies all annotations and flashes "Copied" on the button.

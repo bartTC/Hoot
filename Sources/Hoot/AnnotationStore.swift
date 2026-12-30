@@ -1,193 +1,173 @@
-import CryptoKit
 import Foundation
+import SwiftData
 
-/// Annotations of an opened item, shared by every window showing it (main window and standalone
-/// file windows). Kept in files in the app's folder — never in the repository — so other tools
-/// can use them (see `directory(for:)`):
-/// - `annotations.json`: the annotations, with a copy of the repository's instructions (set in
-///   Settings; editing the copy changes nothing). The app picks up changes made to the
-///   annotations from outside, and deleting the file clears them.
-/// - `annotations.md`: what Copy puts on the clipboard (instructions, then the annotations),
-///   written whenever they change; gone while there are none.
-@MainActor
-final class AnnotationStore: ObservableObject {
-    // Reading many documents must not keep a watcher running for each closed window.
-    private static let stores = NSMapTable<NSString, AnnotationStore>.strongToWeakObjects()
+/// A document or repository has a row only while it has notes. Its notes are always
+/// opened, validated and copied together, so keep their order and anchors in one payload.
+@Model
+private final class StoredAnnotations {
+    @Attribute(.unique) var path: String
+    var lastUsed: Date
+    var payload: Data
+    var byteCount: Int
 
-    static func shared(for root: URL) -> AnnotationStore {
-        if let store = stores.object(forKey: root.path as NSString) { return store }
-        let store = AnnotationStore(root: root)
-        stores.setObject(store, forKey: root.path as NSString)
-        return store
-    }
-
-    // MARK: Files
-
-    /// ~/Library/Application Support/Hoot/repositories
-    nonisolated static var baseDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Hoot/repositories")
-    }
-
-    /// The repository's folder: its name and a short hash of its path (two checkouts with the
-    /// same name don't share one).
-    nonisolated static func directory(for root: String) -> URL {
-        let hash = SHA256.hash(data: Data(root.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
-        let name = (root as NSString).lastPathComponent
-        return baseDirectory.appendingPathComponent("\(name)-\(hash)")
-    }
-
-    nonisolated static func jsonURL(for root: String) -> URL {
-        directory(for: root).appendingPathComponent("annotations.json")
-    }
-
-    nonisolated static func markdownURL(for root: String) -> URL {
-        directory(for: root).appendingPathComponent("annotations.md")
-    }
-
-    /// The JSON file's content.
-    private struct File: Codable {
-        var repository: String
-        /// Copy of the instructions (left out when there are none).
-        var instructions: String?
-        var annotations: [Annotation]
-    }
-
-    // MARK: Store
-
-    @Published var annotations: [Annotation] {
-        didSet {
-            if !isReloading { writeJSON() }
-            writeMarkdown()
-        }
-    }
-
-    let root: URL
-    private var isReloading = false
-    private var watcher: FileWatcher?
-
-    private init(root: URL) {
-        self.root = root
-        annotations = []
-        let directory = Self.directory(for: root.path)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        if let list = readJSON() {
-            isReloading = true
-            annotations = list
-            isReloading = false
-        }
-        // Changes made by other tools (or another copy of the app).
-        watcher = FileWatcher(root: directory) { [weak self] in
-            MainActor.assumeIsolated { self?.reload() }
-        }
-    }
-
-    /// Instructions, then a blank line, then the annotations as Markdown.
-    var markdown: String { markdown(for: annotations) }
-
-    func markdown(for annotations: [Annotation]) -> String {
-        let notes = annotations.map(\.markdown).joined(separator: "\n\n") + "\n"
-        let preamble = CopyPreamble.text(for: root.path)
-        return preamble.isEmpty ? notes : preamble + "\n\n" + notes
-    }
-
-    /// The repository's instructions changed: annotations.md starts with them.
-    static func instructionsChanged(for root: String) {
-        guard FileManager.default.fileExists(atPath: jsonURL(for: root).path) else { return }
-        let store = shared(for: URL(fileURLWithPath: root))
-        guard !store.annotations.isEmpty else { return }
-        store.writeJSON()
-        store.writeMarkdown()
-    }
-
-    /// Annotations as last saved: nil when the file is missing or unreadable.
-    private func readJSON() -> [Annotation]? {
-        guard let data = try? Data(contentsOf: Self.jsonURL(for: root.path)) else { return nil }
-        return (try? JSONDecoder().decode(File.self, from: data))?.annotations
-    }
-
-    /// The file changed on disk: take its annotations (none when it was deleted). A file that
-    /// can't be read (half written, malformed) is ignored.
-    private func reload() {
-        let url = Self.jsonURL(for: root.path)
-        let list: [Annotation]
-        if FileManager.default.fileExists(atPath: url.path) {
-            guard let read = readJSON() else { return }
-            list = read
-        } else {
-            list = []
-        }
-        guard list != annotations else { return } // our own write
-        isReloading = true
-        annotations = list
-        isReloading = false
-    }
-
-    private func writeJSON() {
-        let url = Self.jsonURL(for: root.path)
-        guard !annotations.isEmpty else {
-            try? FileManager.default.removeItem(at: url)
-            return
-        }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let instructions = CopyPreamble.text(for: root.path)
-        let file = File(repository: root.path, instructions: instructions.isEmpty ? nil : instructions,
-                        annotations: annotations)
-        guard let data = try? encoder.encode(file) else { return }
-        write(data, to: url)
-    }
-
-    private func writeMarkdown() {
-        let url = Self.markdownURL(for: root.path)
-        guard !annotations.isEmpty else {
-            try? FileManager.default.removeItem(at: url)
-            return
-        }
-        write(Data(markdown.utf8), to: url)
-    }
-
-    /// Writes only real changes, so tools watching the files aren't woken up for nothing.
-    private func write(_ data: Data, to url: URL) {
-        guard (try? Data(contentsOf: url)) != data else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
+    init(path: String, payload: Data, now: Date) {
+        self.path = path
+        self.payload = payload
+        byteCount = payload.count
+        lastUsed = now
     }
 }
 
-// MARK: - Copy instructions
+/// One local database for the app. A document and its detached windows share the
+/// same live store. Closing the last window releases the in-memory copy.
+@MainActor
+final class AnnotationLibrary {
+    static let shared = AnnotationLibrary(directory: URL.applicationSupportDirectory.appending(path: "Hoot"))
 
-/// Text put in front of the annotations when they're copied, e.g. instructions for the LLM.
-/// Set in Settings for each repository and stored in the app's preferences.
-enum CopyPreamble {
-    private static let prefix = "copyPreamble:"
+    private let stores = NSMapTable<NSString, AnnotationStore>.strongToWeakObjects()
+    private let url: URL?
+    private let byteLimit: Int
+    private let now: () -> Date
+    private var context: ModelContext?
+    private var totalBytes: Int?
 
-    private static func key(_ root: String) -> String { prefix + root }
-
-    /// The repository's text, trimmed; empty when there is none.
-    static func text(for root: String) -> String {
-        (UserDefaults.standard.string(forKey: key(root)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Omit the directory for an isolated, in-memory library.
+    init(directory: URL? = nil, byteLimit: Int = 100_000_000, now: @escaping () -> Date = Date.init) {
+        url = directory?.appending(path: "Annotations.store")
+        self.byteLimit = byteLimit
+        self.now = now
     }
 
-    /// The text as typed (Settings edits this).
-    static func raw(for root: String) -> String {
-        UserDefaults.standard.string(forKey: key(root)) ?? ""
-    }
-
-    @MainActor
-    static func set(_ text: String, for root: String) {
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            UserDefaults.standard.removeObject(forKey: key(root))
-        } else {
-            UserDefaults.standard.set(text, forKey: key(root))
+    func store(for root: URL) throws -> AnnotationStore {
+        let path = root.path
+        if let store = stores.object(forKey: path as NSString) { return store }
+        var notes: [Annotation] = []
+        // Even opening a SwiftData container would create files on a fresh install.
+        if context != nil || url.map({ FileManager.default.fileExists(atPath: $0.path) }) == true {
+            let db = try database()
+            if let row = try record(for: path, in: db) {
+                notes = try PropertyListDecoder().decode([Annotation].self, from: row.payload)
+                row.lastUsed = now()
+                try commit(db)
+            }
         }
-        AnnotationStore.instructionsChanged(for: root) // annotations.md starts with them
+        let store = AnnotationStore(root: root, annotations: notes, library: self)
+        stores.setObject(store, forKey: path as NSString)
+        return store
     }
 
-    /// Repositories that have instructions saved.
-    static var repositories: [String] {
-        UserDefaults.standard.dictionaryRepresentation().keys
-            .filter { $0.hasPrefix(prefix) }
-            .map { String($0.dropFirst(prefix.count)) }
+    private func database() throws -> ModelContext {
+        if let context { return context }
+        let config: ModelConfiguration
+        if let url {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            config = ModelConfiguration(url: url, cloudKitDatabase: .none)
+        } else {
+            config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        }
+        let container = try ModelContainer(for: StoredAnnotations.self, configurations: config)
+        let db = ModelContext(container)
+        db.autosaveEnabled = false
+        context = db
+        return db
+    }
+
+    private func record(for path: String, in db: ModelContext) throws -> StoredAnnotations? {
+        var query = FetchDescriptor<StoredAnnotations>(predicate: #Predicate { $0.path == path })
+        query.fetchLimit = 1
+        return try db.fetch(query).first
+    }
+
+    fileprivate func save(_ notes: [Annotation], for path: String) throws {
+        if notes.isEmpty && context == nil { return }
+        let db = try database()
+        let row = try record(for: path, in: db)
+        let oldBytes = row?.byteCount ?? 0
+        var bytes = try totalBytes ?? storedBytes(in: db)
+        if notes.isEmpty {
+            if let row { db.delete(row) }
+            bytes -= oldBytes
+        } else {
+            let data = try PropertyListEncoder().encode(notes)
+            if let row {
+                row.payload = data
+                row.byteCount = data.count
+                row.lastUsed = now()
+            } else {
+                db.insert(StoredAnnotations(path: path, payload: data, now: now()))
+            }
+            bytes += data.count - oldBytes
+        }
+        try commit(db)
+        totalBytes = bytes
+        // Maintenance must never turn a successful save into a failed edit.
+        if bytes > byteLimit {
+            do { try prune(in: db, bytes: bytes) }
+            catch { NSLog("Could not prune old annotations: %@", error.localizedDescription) }
+        }
+    }
+
+    private func commit(_ db: ModelContext) throws {
+        do {
+            try db.save()
+        } catch {
+            db.rollback()
+            throw error
+        }
+    }
+
+    /// Count the encoded notes, excluding SQLite journals and reusable empty pages.
+    private func storedBytes(in db: ModelContext) throws -> Int {
+        var query = FetchDescriptor<StoredAnnotations>()
+        query.propertiesToFetch = [\.byteCount]
+        return try db.fetch(query).reduce(0) { $0 + $1.byteCount }
+    }
+
+    /// Only closed items unused for a year are eligible, even if that leaves us over budget.
+    private func prune(in db: ModelContext, bytes: Int) throws {
+        guard let cutoff = Calendar.current.date(byAdding: .year, value: -1, to: now()) else { return }
+        var query = FetchDescriptor<StoredAnnotations>(predicate: #Predicate { $0.lastUsed < cutoff },
+                                                       sortBy: [SortDescriptor(\.lastUsed)])
+        query.propertiesToFetch = [\.path, \.byteCount, \.lastUsed]
+        var remaining = bytes
+        for row in try db.fetch(query) {
+            if remaining <= byteLimit * 4 / 5 { break }
+            guard stores.object(forKey: row.path as NSString) == nil else { continue }
+            remaining -= row.byteCount
+            db.delete(row)
+        }
+        try commit(db)
+        totalBytes = remaining
+    }
+}
+
+@MainActor
+final class AnnotationStore: ObservableObject {
+    let root: URL
+    private let library: AnnotationLibrary
+    @Published private(set) var annotations: [Annotation]
+
+    fileprivate init(root: URL, annotations: [Annotation], library: AnnotationLibrary) {
+        self.root = root
+        self.annotations = annotations
+        self.library = library
+    }
+
+    func replace(with notes: [Annotation]) throws {
+        // Keep edits available to copy even when the disk is full.
+        annotations = notes
+        try library.save(notes, for: root.path)
+    }
+}
+
+/// A single prefix for Copy in every window. Markdown is produced only on demand.
+enum AnnotationCopy {
+    static let prefixKey = "annotationCopyPrefix"
+
+    static func markdown(for annotations: [Annotation], prefix: String) -> String {
+        guard !annotations.isEmpty else { return "" }
+        let notes = annotations.map(\.markdown).joined(separator: "\n\n") + "\n"
+        let text = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? notes : text + "\n\n" + notes
     }
 }

@@ -33,6 +33,10 @@ extension RepoModel {
     /// Opens the inline editor for the note at `anchor` (new or existing) and puts the focus in
     /// it. Only one is open at a time: one open elsewhere is saved first.
     func beginEditing(_ anchor: NoteAnchor) {
+        guard annotationStore != nil else {
+            annotationError = "Reopen the file or folder to retry loading its annotations."
+            return
+        }
         if editing?.note.anchor == anchor {
             editorDraft.requestFocus()
             return

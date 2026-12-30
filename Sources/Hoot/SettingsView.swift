@@ -265,110 +265,40 @@ private struct ThemeSettings: View {
     }
 }
 
-/// Instructions copied in front of the annotations, one text per repository. Opens on the
-/// repository whose window was last active.
 private struct AnnotationSettings: View {
-    @StateObject private var repository = Box<String?>(nil)
-    @StateObject private var repositories = Box<[String]>([])
-    @StateObject private var text = Box("")
-    @StateObject private var window = Box<NSWindow?>(nil)
+    @AppStorage(AnnotationCopy.prefixKey) private var prefix = ""
 
-    /// Height of the instructions box: four lines of the body font.
     private static let fourLines = 4 * NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: NSFont.systemFontSize))
 
     var body: some View {
         SettingsPane {
-            text.value = ""
-            save()
+            prefix = ""
         } content: {
-            if let selected = repository.value {
-                Section {
-                    Picker("File or Folder", selection: Binding(get: { selected }, set: { show($0) })) {
-                        ForEach(repositories.value, id: \.self) { path in
-                            Text((path as NSString).lastPathComponent).tag(path)
+            Section {
+                TextEditor(text: $prefix)
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .frame(height: Self.fourLines)
+                    .overlay(alignment: .topLeading) {
+                        if prefix.isEmpty {
+                            Text("Please review the following changes.")
+                                .foregroundStyle(.tertiary)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
                         }
                     }
-                    .help(selected)
-                }
-                Section {
-                    TextEditor(text: Binding(get: { text.value }, set: { text.value = $0; save() }))
-                        .font(.body)
-                        .scrollContentBackground(.hidden)
-                        .frame(height: Self.fourLines)
-                        .overlay(alignment: .topLeading) {
-                            if text.value.isEmpty {
-                                Text("Below are my changes. Apply them and commit automatically.")
-                                    .foregroundStyle(.tertiary)
-                                    .padding(.leading, 5)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                } header: {
-                    Text("Instructions")
-                } footer: {
-                    Text("Put in front of the annotations when you copy them, followed by a blank line.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        // Grouped-form footers are right-aligned on macOS; these are sentences.
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Section {
-                    Text((AnnotationStore.directory(for: selected).path as NSString).abbreviatingWithTildeInPath)
-                        .font(.callout.monospaced())
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } header: {
-                    Text("Files")
-                } footer: {
-                    Text("The annotations, stored on disk to build your own workflows on.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        // Grouped-form footers are right-aligned on macOS; these are sentences.
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else {
-                Section {
-                    Text("Open a file or folder to give its annotations instructions.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-        } accessory: {
-            if let selected = repository.value {
-                Button("Show in Finder") {
-                    let folder = AnnotationStore.directory(for: selected)
-                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    NSWorkspace.shared.activateFileViewerSelecting([folder])
-                }
+                    .accessibilityLabel("Copy Prefix")
+            } header: {
+                Text("Copy Prefix")
+            } footer: {
+                Text("When you copy annotations in any window, Hoot adds this text at the top, followed by a blank line.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .background(WindowReader { window.value = $0 })
-        .onAppear(perform: reload)
-        // The settings window stays around when closed: pick up the active repository each
-        // time it comes back.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-            if let key = note.object as? NSWindow, key === window.value { reload() }
-        }
-    }
-
-    private func reload() {
-        let router = WindowRouter.shared
-        let open = router.openItems
-        repositories.value = (open + CopyPreamble.repositories.filter { !open.contains($0) })
-            .sorted { ($0 as NSString).lastPathComponent.localizedStandardCompare(($1 as NSString).lastPathComponent) == .orderedAscending }
-        show(router.lastActiveItem.flatMap { repositories.value.contains($0) ? $0 : nil }
-             ?? repository.value.flatMap { repositories.value.contains($0) ? $0 : nil }
-             ?? repositories.value.first)
-    }
-
-    private func show(_ path: String?) {
-        repository.value = path
-        text.value = path.map(CopyPreamble.raw(for:)) ?? ""
-    }
-
-    private func save() {
-        if let path = repository.value { CopyPreamble.set(text.value, for: path) }
     }
 }
 

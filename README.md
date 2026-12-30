@@ -97,15 +97,12 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
   ```
 
   The LLM's changes show up automatically. When it changes an annotated line, that annotation is
-  dropped, so only the open points remain. Instructions you set for the repository (Settings →
-  Annotations) are copied in front of the annotations, e.g. "Apply them and commit
-  automatically."
-- **Annotations on disk, for your own workflows:** each repository's annotations are kept in
-  `~/Library/Application Support/Hoot/repositories/<name>-<hash>/` (Settings → Annotations
-  shows the folder). `annotations.md` is what Copy puts on the clipboard, rewritten whenever the
-  annotations change, so a script can watch it and hand it to your LLM. `annotations.json` holds
-  the annotations themselves, plus a copy of the instructions: changes to the annotations show
-  up in the app, and deleting the file clears them.
+  dropped, so only the open points remain. Set an optional **Copy Prefix** in Settings →
+  Annotations to put the same instructions above the copied Markdown in every window.
+- **Local storage:** Hoot creates a single database in `~/Library/Application Support/Hoot/`
+  when you save your first annotation. Opening a file or folder leaves no empty annotation
+  records. If saved notes exceed 100 MB, Hoot removes the oldest sets of notes first, aiming
+  for 80 MB. Only closed files, folders and repositories unused for over a year qualify.
 - **History:** browse the commits and read each one's changes, every file in one view.
 - **Open Recent** on the start screen reopens files, folders and repositories. The same items
   appear in the File menu and the Dock icon's menu.

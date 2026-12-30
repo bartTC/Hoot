@@ -7,6 +7,8 @@ final class DocumentTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
         .appendingPathComponent(UUID().uuidString, isDirectory: true)
 
+    @MainActor private lazy var library = AnnotationLibrary()
+
     override func setUpWithError() throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
@@ -31,9 +33,8 @@ final class DocumentTests: XCTestCase {
     func testFailedGitReadPreservesNotesUntilFileCanBeChecked() async throws {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Note.swift")
-        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path)) }
         try Data("first\n".utf8).write(to: file)
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(.file(file))
         let note = Annotation(path: file.lastPathComponent, key: LineKey(side: .context, line: 1),
                               text: "Keep", lineText: "first")
@@ -59,12 +60,11 @@ final class DocumentTests: XCTestCase {
     @MainActor
     func testOpeningSameNameInAnotherFolderReadsTheNewFile() async throws {
         _ = NSApplication.shared
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         for folder in ["one", "two"] {
             let directory = root.appendingPathComponent(folder, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
             let file = directory.appendingPathComponent("Readme.txt")
-            defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path)) }
             try Data(folder.utf8).write(to: file)
             await model.open(.file(file))
             for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
@@ -76,12 +76,11 @@ final class DocumentTests: XCTestCase {
     func testAllChangesRendersStagedAndUntrackedFilesBeforeFirstCommit() async throws {
         _ = NSApplication.shared
         try initializeRepository()
-        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: root.path)) }
         try Data("staged".utf8).write(to: root.appendingPathComponent("A.txt"))
         let staged = try Git.run(["add", "--", "A.txt"], in: root, changing: true)
         XCTAssertEqual(staged.status, 0, staged.text)
         try Data("untracked".utf8).write(to: root.appendingPathComponent("B.txt"))
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(.repository(root))
         model.setShowsAllChanges(true)
         for _ in 0..<150 where model.allChanges == nil && model.allChangesError == nil {
@@ -212,7 +211,7 @@ final class DocumentTests: XCTestCase {
             (2001, 2001, .split, false),
         ]
         for (width, page, mode, full) in cases {
-            let model = RepoModel()
+            let model = RepoModel(annotationLibrary: library)
             let host = NSHostingView(rootView: VStack(alignment: .leading, spacing: 0) {
                 if mode == .split {
                     MarkdownSplitRowView(model: model, path: "README.md", row: split, gutter: gutter)
@@ -247,7 +246,7 @@ final class DocumentTests: XCTestCase {
     @MainActor
     func testMixedPageHeightStaysFixedWhenScrollingBetweenCodeAndMarkdown() async throws {
         _ = NSApplication.shared
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         let lines = Array(repeating: String(repeating: "A paragraph of text. ", count: 10), count: 18)
         let source = lines.joined(separator: "\n\n")
         let raw = "@@ -1,35 +1,35 @@\n" + source.split(separator: "\n", omittingEmptySubsequences: false)
@@ -368,9 +367,7 @@ final class DocumentTests: XCTestCase {
         try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
         let file = docs.appendingPathComponent("Note.md")
         try Data("# First".utf8).write(to: file)
-        let store = AnnotationStore.directory(for: root.path)
-        defer { try? FileManager.default.removeItem(at: store) }
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         let initial = SidebarTab.initial
         await model.open(.folder(root))
         XCTAssertEqual(model.sidebarVisibility, .all)
@@ -420,12 +417,7 @@ final class DocumentTests: XCTestCase {
         let second = root.appendingPathComponent("Second.md")
         try Data("# First".utf8).write(to: first)
         try Data("# Second".utf8).write(to: second)
-        defer {
-            for file in [first, second] {
-                try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path))
-            }
-        }
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(.file(first))
         XCTAssertEqual(model.sidebarVisibility, .detailOnly)
         XCTAssertNil(model.folderTree)
@@ -458,11 +450,10 @@ final class DocumentTests: XCTestCase {
         _ = NSApplication.shared
         try initializeRepository()
         try Data("let x = 1".utf8).write(to: root.appendingPathComponent("New.swift"))
-        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: root.path)) }
-        let main = RepoModel()
+        let main = RepoModel(annotationLibrary: library)
         await main.open(.repository(root))
         XCTAssertEqual(main.sidebarVisibility, .all)
-        let detached = RepoModel()
+        let detached = RepoModel(annotationLibrary: library)
         await detached.open(.repository(root), select: "New.swift")
         XCTAssertEqual(detached.sidebarVisibility, .detailOnly)
         XCTAssertTrue(detached.annotationStore === main.annotationStore)
@@ -482,9 +473,7 @@ final class DocumentTests: XCTestCase {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Note.md")
         try Data("# Hello\r\n\r\nParagraph".utf8).write(to: file)
-        let store = AnnotationStore.directory(for: file.path)
-        defer { try? FileManager.default.removeItem(at: store) }
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(try OpenTarget.resolve(file))
         XCTAssertEqual(model.root?.path, root.path)
         XCTAssertEqual(model.toolbarTitle, "Note.md")
@@ -527,9 +516,7 @@ final class DocumentTests: XCTestCase {
         for ext in ["diff", "PATCH"] {
             let file = root.appendingPathComponent("Review." + ext)
             try (text + "\n").write(to: file, atomically: true, encoding: .utf8)
-            let store = AnnotationStore.directory(for: file.path)
-            defer { try? FileManager.default.removeItem(at: store) }
-            let model = RepoModel()
+            let model = RepoModel(annotationLibrary: library)
             await model.open(.file(file))
             for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
             let diff = try XCTUnwrap(model.rendered)
@@ -557,8 +544,7 @@ final class DocumentTests: XCTestCase {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Short.swift")
         try Data(String(repeating: "let x = 1\n", count: 100).utf8).write(to: file)
-        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path)) }
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(.file(file))
         let suite = UUID().uuidString
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -626,10 +612,8 @@ final class DocumentTests: XCTestCase {
         defer { prefs.removePersistentDomain(forName: suite) }
         prefs.set(false, forKey: "wrapLines")
         let file = root.appendingPathComponent(name)
-        let store = AnnotationStore.directory(for: file.path)
-        defer { try? FileManager.default.removeItem(at: store) }
         try text.write(to: file, atomically: true, encoding: .utf8)
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(.file(file))
         for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
         let host = NSHostingView(rootView: DiffDetailView(model: model, mode: .unified, showsFileList: false)
@@ -738,8 +722,7 @@ final class DocumentTests: XCTestCase {
         let centered = markdown && !fullWidth
         let text = String(repeating: markdown ? "A paragraph.\n\n" : "let value = 42\n", count: 60)
         try text.write(to: file, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path)) }
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(.file(file))
         for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(model.rendered?.markdown != nil, markdown)
@@ -792,8 +775,7 @@ final class DocumentTests: XCTestCase {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Note.swift")
         try Data("let value = 42\n".utf8).write(to: file)
-        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: root.path)) }
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(.folder(root), select: file.lastPathComponent)
         let suite = UUID().uuidString
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -835,9 +817,7 @@ final class DocumentTests: XCTestCase {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Short.swift")
         try String(repeating: "let x = 1\n", count: 60).write(to: file, atomically: true, encoding: .utf8)
-        let store = AnnotationStore.directory(for: root.path)
-        defer { try? FileManager.default.removeItem(at: store) }
-        let model = RepoModel()
+        let model = RepoModel(annotationLibrary: library)
         await model.open(.folder(root), select: file.lastPathComponent)
         XCTAssertEqual(model.sidebarVisibility, .detailOnly)
         for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
@@ -895,12 +875,10 @@ final class DocumentTests: XCTestCase {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Read.md")
         try Data("Paragraph".utf8).write(to: file)
-        let store = AnnotationStore.directory(for: file.path)
-        defer { try? FileManager.default.removeItem(at: store) }
         let key = LineKey(side: .context, line: 1)
         let anchor = NoteAnchor(path: file.lastPathComponent, key: key)
         do {
-            let first = RepoModel()
+            let first = RepoModel(annotationLibrary: library)
             await first.open(.file(file))
             for _ in 0..<100 where first.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
             first.beginEditing(anchor)
@@ -909,7 +887,7 @@ final class DocumentTests: XCTestCase {
             XCTAssertTrue(first.hasAnnotationsPane)
         }
 
-        let reopened = RepoModel()
+        let reopened = RepoModel(annotationLibrary: library)
         await reopened.open(.file(file))
         XCTAssertTrue(reopened.hasAnnotationsPane)
         let note = try XCTUnwrap(reopened.annotation(at: anchor))

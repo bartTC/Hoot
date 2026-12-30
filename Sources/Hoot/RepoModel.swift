@@ -62,6 +62,12 @@ struct RenderedCommit {
 /// or appearance change can start a newer job while the old one is still reading Git.
 @MainActor
 final class RepoModel: ObservableObject {
+    private let annotationLibrary: AnnotationLibrary
+
+    init(annotationLibrary: AnnotationLibrary? = nil) {
+        self.annotationLibrary = annotationLibrary ?? .shared
+    }
+
     @Published private(set) var target: OpenTarget?
     var isRepository: Bool { target?.isRepository == true }
     /// Base for relative file names and Markdown images. A direct file has its own annotation
@@ -124,8 +130,12 @@ final class RepoModel: ObservableObject {
     /// Annotations, shared by all windows of this repository (see `AnnotationStore`).
     var annotations: [Annotation] {
         get { annotationStore?.annotations ?? [] }
-        set { annotationStore?.annotations = newValue }
+        set {
+            do { try annotationStore?.replace(with: newValue) }
+            catch { annotationError = "Couldn’t save annotations to disk. \(error.localizedDescription)" }
+        }
     }
+    @Published var annotationError: String?
     private(set) var annotationStore: AnnotationStore?
     private var annotationSubscription: AnyCancellable?
     /// The file shown in the diff area (main window: the active tab).
@@ -325,9 +335,15 @@ final class RepoModel: ObservableObject {
         historyLoaded = false
         historyLimit = 500
         selectedCommit = nil
-        let store = AnnotationStore.shared(for: target.url)
-        annotationStore = store
-        annotationSubscription = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        do {
+            let store = try annotationLibrary.store(for: target.url)
+            annotationStore = store
+            annotationSubscription = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        } catch {
+            annotationStore = nil
+            annotationSubscription = nil
+            annotationError = "Couldn’t load annotations. \(error.localizedDescription)"
+        }
         let next = target.isFile ? target.url.lastPathComponent : select
         if selection == next {
             // The same relative path in a different folder still needs a fresh read.

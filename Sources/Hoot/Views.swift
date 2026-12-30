@@ -162,6 +162,14 @@ struct ContentView: View {
         } message: {
             Text(model.error ?? "")
         }
+        .alert("Annotations", isPresented: Binding(
+            get: { model.annotationError != nil },
+            set: { if !$0 { model.annotationError = nil } }
+        )) {
+            Button("OK") { model.annotationError = nil }
+        } message: {
+            Text(model.annotationError ?? "")
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refresh() }
         }

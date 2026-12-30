@@ -35,18 +35,6 @@ final class WindowRouter {
     static let shared = WindowRouter()
 
     private var handles: [WindowHandle] = []
-    /// The most recently active item for the annotation settings.
-    private(set) var lastActiveItem: String?
-
-    /// Annotation contexts in the order they were opened.
-    var openItems: [String] {
-        var seen = Set<String>()
-        return handles.compactMap(\.path).filter { seen.insert($0).inserted }
-    }
-
-    func windowBecameKey(_ handle: WindowHandle) {
-        if let path = handle.path { lastActiveItem = path }
-    }
     private var openWindow: OpenWindowAction?
     private var pending: [(URL, WindowHandle?)] = []
 
@@ -103,7 +91,6 @@ final class WindowRouter {
         let tab = RepoTab(target: target)
         if let empty = (preferring?.path == nil ? preferring : nil) ?? handles.first(where: { $0.path == nil }) {
             empty.adopt(tab)
-            lastActiveItem = target.url.path
             focus(empty)
         } else {
             openWindow?(value: tab)
@@ -126,7 +113,6 @@ final class WindowRouter {
                 focus(existing)
             } else {
                 handle.adopt(RepoTab(target: .repository(URL(fileURLWithPath: root))))
-                lastActiveItem = root
             }
         }
     }
@@ -192,17 +178,11 @@ struct RepoWindow: View {
                 handle.adopt = { next in
                     handle.path = next.target.url.path
                     handle.isMainWindow = !next.standalone
-                    if handle.window?.isKeyWindow == true { WindowRouter.shared.windowBecameKey(handle) }
                     tab = next
                 }
                 WindowRouter.shared.register(handle, openWindow: openWindow)
             }
             .onDisappear { WindowRouter.shared.unregister(handle) }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-                if let window = note.object as? NSWindow, window === handle.window {
-                    WindowRouter.shared.windowBecameKey(handle)
-                }
-            }
             // Items opened from outside (hoot, Finder, Dock) are
             // delivered to an existing window instead of spawning one; SwiftUI only creates a
             // window when none exists. The router then focuses/reuses/opens the right window.

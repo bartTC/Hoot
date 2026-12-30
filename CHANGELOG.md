@@ -34,6 +34,11 @@ All notable changes to Hoot. The format follows
 
 ### Changed
 
+- Settings → Annotations now has one optional copy prefix for all windows.
+- Hoot stores annotations locally in SwiftData and generates Markdown when you copy.
+  This replaces the per-project JSON and Markdown files. Existing files are left untouched
+  and aren't imported. Above 100 MB, Hoot clears the oldest annotations from closed items
+  unused for over a year until 80 MB remain or no more items qualify.
 - Click folded Markdown to open it like folded paper. Longer passages take a little
   longer to unfold, up to 0.54 seconds. With Reduce Motion enabled or when opening
   all folds with ⇧-click, the text appears immediately.
