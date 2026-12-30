@@ -26,6 +26,10 @@ All notable changes to JustReview. The format follows
 
 - A night owl with a red minus and a green plus for eyes replaces the three stars on the app icon.
 
+### Fixed
+
+- The View menu now has a single separator below Refresh.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

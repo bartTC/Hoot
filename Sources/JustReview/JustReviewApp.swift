@@ -173,7 +173,6 @@ struct AppCommands: Commands {
             Button("Refresh") { Task { await model?.refresh() } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(model?.root == nil)
-            Divider()
         }
         CommandMenu("Navigate") {
             let inHistory = model?.sidebarTab == .history
