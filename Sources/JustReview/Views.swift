@@ -625,7 +625,8 @@ struct DiffDetailView: View {
                     .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
                         in: viewport.size.width, gutter: gutter, layout: layout, blame: nil,
                         fullWidth: fullWidthMarkdown))
-                    .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil))
+                    .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
+                                          viewportWidth: viewport.size.width))
                 }
                 .defaultScrollAnchor(.topLeading)
                 .background { UnmarkOnEscape(model: model) }
@@ -837,19 +838,21 @@ enum DiffLineMode {
     case truncate   // one line, cut off with "…" (side by side without wrapping)
 }
 
-/// A bidirectional ScrollView offers its content no proposed width. Use the actual
-/// clip width so row controls fill the window even when a scrollbar takes up space.
+/// AppKit can extend the scroll view behind the sidebar. Start with the detail
+/// column's width and subtract only space occupied by a non-overlay scrollbar.
 struct DiffContent: ViewModifier {
     let lineWidth: CGFloat?
-    @State private var visibleWidth: CGFloat = 0
+    let viewportWidth: CGFloat
+    @State private var scrollerWidth: CGFloat = 0
 
     func body(content: Content) -> some View {
+        let visibleWidth = max(0, viewportWidth - scrollerWidth)
         content
             .environment(\.diffViewportWidth, lineWidth == nil ? nil : visibleWidth)
             .frame(width: lineWidth.map { max($0, visibleWidth) }, alignment: .topLeading)
             .padding(.bottom, NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay))
             .background {
-                if lineWidth != nil { ClipWidth(width: $visibleWidth) }
+                if lineWidth != nil { ScrollerWidth(width: $scrollerWidth) }
             }
     }
 }
@@ -858,7 +861,7 @@ extension EnvironmentValues {
     @Entry var diffViewportWidth: CGFloat? = nil
 }
 
-private struct ClipWidth: NSViewRepresentable {
+private struct ScrollerWidth: NSViewRepresentable {
     @Binding var width: CGFloat
 
     func makeNSView(context: Context) -> Observer {
@@ -884,7 +887,7 @@ private struct ClipWidth: NSViewRepresentable {
         @objc private func measure() {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let scroll = enclosingScrollView else { return }
-                report?(scroll.contentSize.width)
+                report?(scroll.bounds.width - scroll.contentSize.width)
             }
         }
     }

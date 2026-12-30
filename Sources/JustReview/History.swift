@@ -210,13 +210,16 @@ struct CommitDetailView: View {
                     .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
                         in: viewport.size.width, gutter: gutter, layout: mode, blame: nil,
                         fullWidth: fullWidthMarkdown))
-                    .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil))
+                    .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
+                                          viewportWidth: viewport.size.width))
                 }
                 .defaultScrollAnchor(.topLeading)
                 // Where the content is scrolled to sideways (headers follow it); only tracked while
                 // lines don't wrap, so vertical scrolling doesn't redraw anything.
                 // Only the horizontal offset: vertical scrolling shouldn't redraw anything.
-                .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    $0.contentOffset.x + $0.contentInsets.leading
+                } action: { _, x in
                     scrollX.value = scrollsSideways ? x : 0
                 }
                 .id("\(commit.hash)|\(mode.rawValue)|\(wrapLines)") // back to the top on commit/mode/wrap change

@@ -37,6 +37,7 @@ All notable changes to JustReview. The format follows
 
 ### Fixed
 
+- Opening the sidebar no longer adds empty space to the right of unwrapped code and diffs.
 - Drop files, folders and Git repositories anywhere in the start window.
 - Leave space below the last line of Markdown, code and diffs, even without a trailing newline.
 - Keep the horizontal scrollbar available for long lines and the column guide visible in wide windows.

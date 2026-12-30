@@ -310,6 +310,55 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testSidebarDoesNotAddHorizontalScrollRangeToShortLines() async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent("Short.swift")
+        try Data(String(repeating: "let x = 1\n", count: 100).utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path)) }
+        let model = RepoModel()
+        await model.open(.file(file))
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(false, forKey: "wrapLines")
+        prefs.set(true, forKey: AnnotationsPane.collapsedKey)
+        let host = NSHostingController(rootView: ContentView(model: model, handle: WindowHandle())
+            .defaultAppStorage(prefs))
+        let window = NSWindow(contentViewController: host)
+        window.setContentSize(NSSize(width: 900, height: 600))
+        defer { window.contentViewController = nil }
+        func codeScroll(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView, scroll.hasHorizontalScroller,
+               scroll.bounds.width > 400 { return scroll }
+            return view.subviews.compactMap { codeScroll(in: $0) }.first
+        }
+        for _ in 0..<100 where codeScroll(in: host.view) == nil {
+            host.view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let scroll = try XCTUnwrap(codeScroll(in: host.view))
+        let document = try XCTUnwrap(scroll.documentView)
+        for style in [NSScroller.Style.legacy, .overlay] {
+            scroll.scrollerStyle = style
+            for hidden in [false, true] {
+                model.sidebarVisibility = hidden ? .detailOnly : .all
+                // AppKit may extend the clip under the sidebar and inset the document instead.
+                var visibleWidth: CGFloat = 0
+                for _ in 0..<80 {
+                    try await Task.sleep(for: .milliseconds(10))
+                    host.view.layoutSubtreeIfNeeded()
+                    let insets = scroll.contentInsets
+                    visibleWidth = scroll.contentSize.width - insets.left - insets.right
+                    if (hidden ? visibleWidth > 860 : visibleWidth < 710),
+                       abs(visibleWidth - document.frame.width) < 1 { break }
+                }
+                XCTAssertTrue(hidden ? visibleWidth > 860 : visibleWidth < 710)
+                XCTAssertEqual(document.frame.width, visibleWidth, accuracy: 1)
+            }
+        }
+    }
+
+    @MainActor
     func testUnwrappedCodeOnlyScrollsSidewaysWhenItOverflows() async throws {
         let code = String(repeating: "let value = 42\n", count: 100) + "// " + String(repeating: "a", count: 90)
         try await checkScrolling("Example.swift", text: code)
