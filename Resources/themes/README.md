@@ -3,4 +3,4 @@ runtime/themes; `default.toml` is Helix's built-in default theme). Helix is lice
 Mozilla Public License 2.0 (see LICENSE-helix-MPL-2.0); themes that were published elsewhere carry
 their own license in `licenses/`. Files are unmodified.
 
-Add your own Helix themes to ~/Library/Application Support/JustReview/themes.
+Add your own Helix themes to ~/Library/Application Support/Hoot/themes.

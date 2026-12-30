@@ -1,4 +1,4 @@
-# JustReview
+# Hoot
 
 A macOS app for reviewing Git changes, reading Markdown and annotating files for the LLM of
 your choice.
@@ -6,7 +6,7 @@ your choice.
 **[Download the latest release](https://github.com/bartTC/JustReview/releases/latest)** for
 macOS 15 or later on Apple Silicon.
 
-![JustReview, a diff with an annotation and the annotation editor open under a line](docs/screenshot-editor.png)
+![Hoot, a diff with an annotation and the annotation editor open under a line](docs/screenshot-editor.png)
 
 <table>
   <tr>
@@ -20,7 +20,7 @@ macOS 15 or later on Apple Silicon.
 
 ## Opening files and folders
 
-Choose File → Open… (⌘O), drop an item onto the window or Dock icon, or use `jrev`.
+Choose File → Open… (⌘O), drop an item onto the window or Dock icon, or use `hoot`.
 Use the toolbar’s sidebar button or press ⌃⌘S to show or hide the entire sidebar in any
 document window. Each window has its own setting.
 
@@ -43,9 +43,9 @@ In a separate file window the list, Copy and Clear All apply only to that file.
 
 ## Quick Look
 
-Select a file in Finder and press Space. JustReview renders Markdown (`.md`, `.markdown`)
+Select a file in Finder and press Space. Hoot renders Markdown (`.md`, `.markdown`)
 and shows unified diffs (`.diff`, `.patch`) with additions, deletions and changes within
-lines highlighted. The preview uses your JustReview fonts, line spacing, bundled theme and
+lines highlighted. The preview uses your Hoot fonts, line spacing, bundled theme and
 line number setting, even when the app is closed.
 
 Quick Look reads only the selected document. Images in Markdown appear as their alt text or
@@ -63,8 +63,8 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
   another, for an overview of a small change that touches several files.
 - **Markdown width** — choose View → Full-Width Markdown or click the horizontal arrows in
   the toolbar while reading a Markdown file. Turn it off to return to the default reading
-  column. JustReview remembers your choice across windows and in Quick Look.
-- **Markdown properties** — JustReview and Quick Look display YAML front matter above the text.
+  column. Hoot remembers your choice across windows and in Quick Look.
+- **Markdown properties** — Hoot and Quick Look display YAML front matter above the text.
   Text values support inline Markdown. Lists appear as chips and booleans as read-only
   checkboxes. Changed front matter and unsupported YAML stay visible as source.
 - **Rendered Markdown:** Markdown files are shown rendered, with headings, lists, definition
@@ -98,7 +98,7 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
   Annotations) are copied in front of the annotations, e.g. "Apply them and commit
   automatically."
 - **Annotations on disk, for your own workflows:** each repository's annotations are kept in
-  `~/Library/Application Support/JustReview/repositories/<name>-<hash>/` (Settings → Annotations
+  `~/Library/Application Support/Hoot/repositories/<name>-<hash>/` (Settings → Annotations
   shows the folder). `annotations.md` is what Copy puts on the clipboard, rewritten whenever the
   annotations change, so a script can watch it and hand it to your LLM. `annotations.json` holds
   the annotations themselves, plus a copy of the instructions: changes to the annotations show
@@ -121,18 +121,18 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
 
 Requires macOS 15 or later on Apple Silicon.
 
-Download `JustReview-x.y.z.zip` from the
+Download `Hoot-x.y.z.zip` from the
 [latest release](https://github.com/bartTC/JustReview/releases/latest), unzip it and move
-`JustReview.app` to Applications. Or build it yourself with the Xcode Command Line Tools:
+`Hoot.app` to Applications. Or build it yourself with the Xcode Command Line Tools:
 
-    ./build.sh                # builds build/JustReview.app
+    ./build.sh                # builds build/Hoot.app
 
-Choose **JustReview → Install Command Line Tool…** to get the `jrev` command:
+Choose **Hoot → Install Command Line Tool…** to install `hoot`.
 
-    jrev                      # open the current directory
-    jrev ~/code/project       # review a Git repository
-    jrev docs/                # browse just this folder
-    jrev README.md            # read a single file
+    hoot                      # open the current directory
+    hoot ~/code/project       # review a Git repository
+    hoot docs/                # browse just this folder
+    hoot README.md            # read a single file
 
 ## Keyboard shortcuts
 

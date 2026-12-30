@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to JustReview. The format follows
+All notable changes to Hoot. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
@@ -22,16 +22,17 @@ All notable changes to JustReview. The format follows
 - Render YAML front matter as properties in Markdown and Quick Look, with
   tags, checkboxes and inline formatting. Edited front matter keeps its line-by-line diff.
 - Press Space in Finder to preview rendered Markdown (`.md`, `.markdown`) and highlighted
-  patches (`.diff`, `.patch`) with JustReview’s fonts and line number setting.
+  patches (`.diff`, `.patch`) with Hoot’s fonts and line number setting.
 - View → Show Line Numbers toggles line numbers in all windows, including rendered Markdown.
-  JustReview remembers the choice when you reopen the app.
-- Open a file or folder with ⌘O, Finder, drag and drop or `jrev`. A file opens in its own
+  Hoot remembers the choice when you reopen the app.
+- Open a file or folder with ⌘O, Finder, drag and drop or `hoot`. A file opens in its own
   window without a sidebar, showing the whole document even when it has uncommitted changes.
   A folder shows a file tree. Only a Git repository’s root shows Changes, Files and History.
   Search, annotations and live updates work in all three views.
 
 ### Changed
 
+- Renamed the app to Hoot and its command line tool to `hoot`.
 - On macOS 26 and later, windows use the native glass toolbar and sidebar.
 - A night owl with a red minus and a green plus for eyes replaces the three stars on the app icon.
 
