@@ -176,7 +176,7 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(model.root?.path, root.path)
         XCTAssertEqual(model.toolbarTitle, "Note.md")
         XCTAssertNil(model.folderTree)
-        XCTAssertFalse(model.hasAnnotationsPane)
+        XCTAssertTrue(model.hasAnnotationsPane)
         XCTAssertTrue(model.worktrees.isEmpty)
         XCTAssertTrue(model.changes.isEmpty)
         XCTAssertNil(model.blameRows)
@@ -353,6 +353,29 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testDetachedFileShowsItsOwnNotes() async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent("Short.swift")
+        try String(repeating: "let x = 1\n", count: 60).write(to: file, atomically: true, encoding: .utf8)
+        let store = AnnotationStore.directory(for: root.path)
+        defer { try? FileManager.default.removeItem(at: store) }
+        let model = RepoModel()
+        await model.open(.folder(root), select: file.lastPathComponent)
+        for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(model.hasAnnotationsPane)
+        let other = Annotation(path: "Other.swift", text: "Other file")
+        model.annotations = [other]
+        XCTAssertTrue(model.paneAnnotations.isEmpty)
+        let anchor = NoteAnchor(path: file.lastPathComponent, key: LineKey(side: .context, line: 1))
+        model.beginEditing(anchor)
+        model.editorDraft.text = "Review this"
+        model.saveEditing()
+        XCTAssertEqual(model.paneAnnotations.map(\.text), ["Review this"])
+        XCTAssertEqual(model.annotationsMarkdown, "## Short.swift:1\nReview this\n")
+        XCTAssertTrue(model.annotations.contains(other))
+    }
+
+    @MainActor
     func testReopeningStandaloneFileRestoresAnnotationPane() async throws {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Read.md")
@@ -383,7 +406,7 @@ final class DocumentTests: XCTestCase {
         reopened.saveEditing()
         XCTAssertEqual(reopened.annotationsMarkdown, "## Read.md:1\nUpdated\n")
         reopened.removeAnnotation(note)
-        XCTAssertFalse(reopened.hasAnnotationsPane)
+        XCTAssertTrue(reopened.hasAnnotationsPane)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "Paragraph")
     }
 

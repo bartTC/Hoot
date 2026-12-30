@@ -10,7 +10,8 @@ All notable changes to JustReview. The format follows
 
 - Open a `.diff` or `.patch` file to see the same highlighted changes as in Quick Look.
   Annotations refer to line numbers in the patch itself.
-- Files opened directly show the Annotations pane below the document once you save a note.
+- The Annotations bar stays visible in file and folder windows. In a separate file window,
+  the list, Copy and Clear All apply only to the current file.
 - Switch between a readable column and full-width Markdown in the toolbar or with
   View → Full-Width Markdown. Quick Look follows the same choice.
 - Render YAML front matter as properties in Markdown and Quick Look, with

@@ -3,7 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var model: RepoModel
     let handle: WindowHandle
-    /// File list + annotations pane; off for a file opened in its own window (just the diff).
+    /// File list and navigation controls are hidden for a file opened in its own window.
     var showsChrome = true
     @AppStorage("diffMode") private var mode: DiffMode = .unified
     @AppStorage("wrapLines") private var wrapLines = true

@@ -124,24 +124,25 @@ extension RepoModel {
 
     /// Asks before deleting every annotation of this repository (Clear All button, ⌘R).
     func confirmClearAnnotations() {
-        guard !annotations.isEmpty else { return }
+        guard !paneAnnotations.isEmpty else { return }
         let alert = NSAlert()
-        alert.messageText = "Delete all \(annotations.count) annotations?"
+        alert.messageText = "Delete all \(paneAnnotations.count) annotations?"
         alert.informativeText = "This can’t be undone."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Delete All").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
-        if alert.runModal() == .alertFirstButtonReturn { annotations = [] }
+        let ids = Set(paneAnnotations.map(\.id))
+        if alert.runModal() == .alertFirstButtonReturn { annotations.removeAll { ids.contains($0.id) } }
     }
 
     /// What Copy puts on the clipboard (see `AnnotationStore.markdown`).
     var annotationsMarkdown: String {
-        annotationStore?.markdown ?? ""
+        annotationStore?.markdown(for: paneAnnotations) ?? ""
     }
 
     /// Copies all annotations (Copy button or ⌘C) and flashes "Copied" on the button.
     func copyAnnotations() {
-        guard !annotations.isEmpty else { return }
+        guard !paneAnnotations.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(annotationsMarkdown, forType: .string)
         justCopied = true

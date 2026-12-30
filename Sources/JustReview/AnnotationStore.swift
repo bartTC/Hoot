@@ -85,7 +85,9 @@ final class AnnotationStore: ObservableObject {
     }
 
     /// Instructions, then a blank line, then the annotations as Markdown.
-    var markdown: String {
+    var markdown: String { markdown(for: annotations) }
+
+    func markdown(for annotations: [Annotation]) -> String {
         let notes = annotations.map(\.markdown).joined(separator: "\n\n") + "\n"
         let preamble = CopyPreamble.text(for: root.path)
         return preamble.isEmpty ? notes : preamble + "\n\n" + notes

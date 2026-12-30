@@ -103,17 +103,20 @@ struct AnnotationsPane: View {
                 Button {
                     collapsed.toggle()
                 } label: {
-                    Image(systemName: "chevron.down")
-                        .rotationEffect(.degrees(collapsed ? -90 : 0))
-                        .frame(width: 14, height: 14)
+                    HStack(spacing: 8) {
+                        Image(systemName: "chevron.down")
+                            .rotationEffect(.degrees(collapsed ? -90 : 0))
+                            .frame(width: 14, height: 14)
+                        Text("Annotations").font(.headline)
+                        Text("\(model.paneAnnotations.count)")
+                            .font(.caption.monospacedDigit())
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.secondary.opacity(0.15)))
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .help(collapsed ? "Show annotations (⌥⌘A)" : "Fold away annotations (⌥⌘A)")
-                Text("Annotations").font(.headline)
-                Text("\(model.annotations.count)")
-                    .font(.caption.monospacedDigit())
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Capsule().fill(Color.secondary.opacity(0.15)))
                 Spacer()
                 Button {
                     model.copyAnnotations()
@@ -127,11 +130,11 @@ struct AnnotationsPane: View {
                     .frame(width: 64)
                 }
                 .help("Copy all annotations as Markdown (⌘C)")
-                .disabled(model.annotations.isEmpty)
+                .disabled(model.paneAnnotations.isEmpty)
 
                 Button("Clear All…", role: .destructive) { model.confirmClearAnnotations() }
                     .help("Delete all annotations (⌘R)")
-                    .disabled(model.annotations.isEmpty)
+                    .disabled(model.paneAnnotations.isEmpty)
             }
             .controlSize(.small)
             .padding(.horizontal, 12)
@@ -148,13 +151,13 @@ struct AnnotationsPane: View {
 
     @ViewBuilder
     private var content: some View {
-            if model.annotations.isEmpty {
+            if model.paneAnnotations.isEmpty {
                 Text("Double-click a line, or click it and start typing, to annotate it.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
-                    ForEach(model.annotations) { a in
+                    ForEach(model.paneAnnotations) { a in
                         AnnotationPaneRow(annotation: a,
                                           onReveal: { model.reveal(a) },
                                           onDelete: { model.removeAnnotation(a) })

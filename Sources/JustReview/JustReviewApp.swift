@@ -216,7 +216,7 @@ struct AppCommands: Commands {
             .keyboardShortcut("c")
             Button("Copy Annotations") { model?.copyAnnotations() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
-                .disabled(model?.annotations.isEmpty ?? true)
+                .disabled(model?.paneAnnotations.isEmpty ?? true)
             Button("Paste") { send(#selector(NSText.paste(_:))) }
                 .keyboardShortcut("v")
             Button("Select All") { send(#selector(NSText.selectAll(_:))) }
@@ -224,7 +224,7 @@ struct AppCommands: Commands {
             Divider()
             Button("Clear Annotations…") { model?.confirmClearAnnotations() }
                 .keyboardShortcut("r")
-                .disabled(model?.annotations.isEmpty ?? true)
+                .disabled(model?.paneAnnotations.isEmpty ?? true)
             Divider()
             // Find in what the diff area shows, with the keys every Mac app has for it.
             Menu("Find") {
