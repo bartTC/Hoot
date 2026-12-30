@@ -184,13 +184,51 @@ final class DocumentTests: XCTestCase {
         for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
         let key = LineKey(side: .context, line: 3)
         XCTAssertEqual(model.rendered?.lineTexts[key], "Paragraph")
-        model.annotations = [Annotation(path: "Note.md", key: key, text: "Check", lineText: "Paragraph")]
+        model.beginEditing(NoteAnchor(path: "Note.md", key: key))
+        model.editorDraft.text = "Check"
+        model.saveEditing()
+        XCTAssertTrue(model.hasAnnotationsPane)
         try Data("# Hello\n\nIntro\n\nParagraph".utf8).write(to: file, options: .atomic)
         await model.refresh()
         for _ in 0..<100 where model.annotations.first?.key?.line != 5 {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(model.annotationsMarkdown, "## Note.md:5\nCheck\n")
+    }
+
+    @MainActor
+    func testReopeningStandaloneFileRestoresAnnotationPane() async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent("Read.md")
+        try Data("Paragraph".utf8).write(to: file)
+        let store = AnnotationStore.directory(for: file.path)
+        defer { try? FileManager.default.removeItem(at: store) }
+        let key = LineKey(side: .context, line: 1)
+        let anchor = NoteAnchor(path: file.lastPathComponent, key: key)
+        do {
+            let first = RepoModel()
+            await first.open(.file(file))
+            for _ in 0..<100 where first.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+            first.beginEditing(anchor)
+            first.editorDraft.text = "Review this"
+            first.saveEditing()
+            XCTAssertTrue(first.hasAnnotationsPane)
+        }
+
+        let reopened = RepoModel()
+        await reopened.open(.file(file))
+        XCTAssertTrue(reopened.hasAnnotationsPane)
+        let note = try XCTUnwrap(reopened.annotation(at: anchor))
+        reopened.reveal(note)
+        XCTAssertEqual(reopened.scrollRequest?.key, key)
+        reopened.beginEditing(anchor)
+        XCTAssertEqual(reopened.editorDraft.text, "Review this")
+        reopened.editorDraft.text = "Updated"
+        reopened.saveEditing()
+        XCTAssertEqual(reopened.annotationsMarkdown, "## Read.md:1\nUpdated\n")
+        reopened.removeAnnotation(note)
+        XCTAssertFalse(reopened.hasAnnotationsPane)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "Paragraph")
     }
 
     func testDocumentLineNumbersAndBinaryFiles() throws {

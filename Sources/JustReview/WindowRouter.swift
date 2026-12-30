@@ -14,7 +14,7 @@ struct RepoTab: Codable, Hashable {
 final class WindowHandle: ObservableObject {
     /// Path of the opened item (nil for an empty window).
     var path: String?
-    /// Whether the window shows the file list and annotations pane (false: just one file's diff).
+    /// Whether the window shows the file list beside the document.
     @Published var showsChrome = true
     weak var window: NSWindow?
     /// Sets the window’s scene value.

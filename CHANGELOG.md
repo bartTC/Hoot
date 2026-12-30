@@ -8,6 +8,7 @@ All notable changes to JustReview. The format follows
 
 ### Added
 
+- Files opened directly show the Annotations pane below the document once you save a note.
 - Switch between a readable column and full-width Markdown in the toolbar or with
   View → Full-Width Markdown. Quick Look follows the same choice.
 - Render YAML front matter as properties in Markdown and Quick Look, with

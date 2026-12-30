@@ -125,23 +125,24 @@ struct ContentView: View {
         Group {
             if model.target == nil {
                 OpenItemView(handle: handle)
-            } else if showsChrome {
+            } else {
                 VStack(spacing: 0) {
-                    // The file list is essential: always visible, no toggle, can't be collapsed.
-                    NavigationSplitView(columnVisibility: .constant(.all)) {
-                        SidebarView(model: model, handle: handle)
-                            .navigationSplitViewColumnWidth(min: 200, ideal: 280, max: 500)
-                            .toolbar(removing: .sidebarToggle)
-                    } detail: {
+                    if showsChrome {
+                        // The file list is essential: always visible, no toggle, can't be collapsed.
+                        NavigationSplitView(columnVisibility: .constant(.all)) {
+                            SidebarView(model: model, handle: handle)
+                                .navigationSplitViewColumnWidth(min: 200, ideal: 280, max: 500)
+                                .toolbar(removing: .sidebarToggle)
+                        } detail: {
+                            diffView
+                        }
+                    } else {
                         diffView
                     }
-                    // Commits in the history can't be annotated; the pane is for the working tree.
                     if model.hasAnnotationsPane {
                         AnnotationsPane(model: model)
                     }
                 }
-            } else {
-                diffView
             }
         }
         // The toolbar's tinted detail section doesn't line up with the split view's divider

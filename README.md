@@ -32,6 +32,8 @@ Choose File → Open… (⌘O), drop an item onto the window or Dock icon, or us
 Search, annotations and live updates work in all three views. Annotations belong to the item
 you opened. A directly opened file keeps its own notes, separate from reviews of its parent
 folder or repository. A window opened with ⌥-click shares the sidebar’s notes.
+When you save the first annotation on a file opened directly, the Annotations pane appears
+below the document. Click a note to jump to it, or press ⌥⌘A to collapse or expand the pane.
 
 ## Quick Look
 

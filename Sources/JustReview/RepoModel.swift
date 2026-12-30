@@ -137,7 +137,10 @@ final class RepoModel: ObservableObject {
     /// The window shows one file only, without the file list (a file opened in its own window).
     private var isFileWindow = false
     var hasAnnotationsPane: Bool {
-        !isFileWindow && sidebarTab != .history && (isRepository || !annotations.isEmpty)
+        // A directly opened file owns its notes. An Option-click window shares its
+        // parent collection, whose pane can also navigate to other files.
+        if isFileWindow { return target?.isFile == true && !annotations.isEmpty }
+        return sidebarTab != .history && (isRepository || !annotations.isEmpty)
     }
 
     /// The Changes tab shows one of the changes: when the shown file stops being one (reverted,
