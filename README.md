@@ -37,9 +37,9 @@ document window. Each window has its own setting.
 Search, annotations and live updates work in all three views. Annotations belong to the item
 you opened. A directly opened file keeps its own notes, separate from reviews of its parent
 folder or repository. A window opened with ⌥-click shares the sidebar’s notes.
-The Annotations bar stays below the document. Click its title or press ⌥⌘A to expand
-or collapse it. Click a note to jump to it. In a separate file window the list, Copy and
-Clear All apply only to that file.
+Use the toolbar button or ⌥⌘A to show or hide the Annotations bar below the document.
+Click a note to jump to it. Edit → Copy All Annotations (⇧⌘C) also works with the bar hidden.
+In a separate file window the list, Copy and Clear All apply only to that file.
 
 ## Quick Look
 
@@ -86,7 +86,7 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
   click anywhere else saves it, Esc cancels.
   Drag across several lines to mark them: typing or a double-click adds one annotation for all of them
   (`path:12-18`), ⌘C copies their code without line numbers.
-  Copy all annotations as Markdown with one click (or ⌘C) and paste them into the LLM of your choice:
+  Copy all annotations as Markdown with one click (or ⇧⌘C) and paste them into the LLM of your choice:
 
   ```
   ## src/utils/permissions.ts:6 (+)
@@ -152,7 +152,7 @@ Choose **JustReview → Install Command Line Tool…** to get the `jrev` command
 | ⌘-click / ⇧-click in the file list | Mark more files, to stash or revert their changes together (right-click) |
 | ⌥⌘A | Show or hide annotations |
 | ⌘C | Copy the marked lines' code, or else the annotations as Markdown |
-| ⇧⌘C | Copy annotations as Markdown |
+| ⇧⌘C | Copy all annotations as Markdown, even with the bar hidden |
 | Return | Save the annotation being written (⇧Return for a new line) |
 | Esc | Cancel the annotation being written, or unmark lines |
 | ⌘R | Clear annotations |

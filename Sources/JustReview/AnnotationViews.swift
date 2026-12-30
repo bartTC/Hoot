@@ -92,31 +92,17 @@ struct AnnotationsPane: View {
     @ObservedObject var model: RepoModel
     @StateObject private var dragStart = Box<Double?>(nil)
     @AppStorage("annotationsPaneHeight") private var height = 160.0
-    @AppStorage("annotationsCollapsed") private var collapsed = false
-
-    private static let headerHeight = 32.0
+    static let collapsedKey = "annotationsCollapsed"
 
     var body: some View {
         VStack(spacing: 0) {
-            if collapsed { Divider() } else { resizeHandle }
+            resizeHandle
             HStack(spacing: 8) {
-                Button {
-                    collapsed.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "chevron.down")
-                            .rotationEffect(.degrees(collapsed ? -90 : 0))
-                            .frame(width: 14, height: 14)
-                        Text("Annotations").font(.headline)
-                        Text("\(model.paneAnnotations.count)")
-                            .font(.caption.monospacedDigit())
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Capsule().fill(Color.secondary.opacity(0.15)))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .help(collapsed ? "Show annotations (⌥⌘A)" : "Fold away annotations (⌥⌘A)")
+                Text("Annotations").font(.headline)
+                Text("\(model.paneAnnotations.count)")
+                    .font(.caption.monospacedDigit())
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Capsule().fill(Color.secondary.opacity(0.15)))
                 Spacer()
                 Button {
                     model.copyAnnotations()
@@ -129,7 +115,7 @@ struct AnnotationsPane: View {
                     }
                     .frame(width: 64)
                 }
-                .help("Copy all annotations as Markdown (⌘C)")
+                .help("Copy all annotations as Markdown (⇧⌘C)")
                 .disabled(model.paneAnnotations.isEmpty)
 
                 Button("Clear All…", role: .destructive) { model.confirmClearAnnotations() }
@@ -138,14 +124,12 @@ struct AnnotationsPane: View {
             }
             .controlSize(.small)
             .padding(.horizontal, 12)
-            .frame(height: Self.headerHeight)
+            .frame(height: 32)
 
-            if !collapsed {
-                Divider()
-                content
-            }
+            Divider()
+            content
         }
-        .frame(height: collapsed ? Self.headerHeight + 1 : height)
+        .frame(height: height)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 

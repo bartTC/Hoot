@@ -5,6 +5,7 @@ struct ContentView: View {
     let handle: WindowHandle
     @AppStorage("diffMode") private var mode: DiffMode = .unified
     @AppStorage("wrapLines") private var wrapLines = true
+    @AppStorage(AnnotationsPane.collapsedKey) private var annotationsCollapsed = false
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(RepoModel.showAllChangesKey) private var showAllChanges = false
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
@@ -71,6 +72,13 @@ struct ContentView: View {
                         .disabled(model.sidebarTab != .changes)
                     }
                 }
+                Toggle(isOn: Binding(get: { !annotationsCollapsed }, set: { annotationsCollapsed = !$0 })) {
+                    Label("Show Annotations", systemImage: "rectangle.bottomthird.inset.filled")
+                }
+                .toggleStyle(.button)
+                .help(annotationsCollapsed ? "Show annotations (⌥⌘A)" : "Hide annotations (⌥⌘A)")
+                .disabled(!model.hasAnnotationsPane)
+
                 if model.isFileWindow, !model.isRepository, let path = model.selection {
                     Button { model.beginEditing(NoteAnchor(path: path)) } label: {
                         Label("Annotate File", systemImage: model.annotation(path: path, key: nil) == nil
@@ -132,7 +140,7 @@ struct ContentView: View {
                     .onChange(of: model.sidebarVisibility, initial: true) {
                         if model.sidebarVisibility != .detailOnly { model.browseFolder() }
                     }
-                    if model.hasAnnotationsPane {
+                    if model.hasAnnotationsPane && !annotationsCollapsed {
                         AnnotationsPane(model: model)
                     }
                 }

@@ -437,7 +437,9 @@ final class DocumentTests: XCTestCase {
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { prefs.removePersistentDomain(forName: suite) }
         prefs.set(false, forKey: "wrapLines")
-        prefs.set(true, forKey: "annotationsCollapsed")
+        let paneHeight = 175.0
+        prefs.set(paneHeight, forKey: "annotationsPaneHeight")
+        prefs.set(true, forKey: AnnotationsPane.collapsedKey)
         let host = NSHostingView(rootView: ContentView(model: model, handle: WindowHandle())
             .defaultAppStorage(prefs))
         host.sizingOptions = []
@@ -459,7 +461,18 @@ final class DocumentTests: XCTestCase {
         let panel = try XCTUnwrap(model.editorDraft.panel)
         let scroll = try XCTUnwrap(panel.enclosingScrollView)
         XCTAssertEqual(panel.frame.width, scroll.contentSize.width, accuracy: 1)
-        XCTAssertLessThan(scroll.frame.height, host.frame.height - 30)
+        // Hiding the bar returns its entire height, including the header, to the document.
+        XCTAssertEqual(scroll.frame.height, host.frame.height, accuracy: 1)
+        for hidden in [false, true] {
+            prefs.set(hidden, forKey: AnnotationsPane.collapsedKey)
+            let expected = host.frame.height - (hidden ? 0 : paneHeight)
+            for _ in 0..<50 where abs(scroll.frame.height - expected) > 1 {
+                try await Task.sleep(for: .milliseconds(10))
+                host.layoutSubtreeIfNeeded()
+            }
+            XCTAssertEqual(scroll.frame.height, expected, accuracy: 1)
+            XCTAssertTrue(model.editorDraft.panel === panel)
+        }
         model.editorDraft.text = "Review this"
         model.saveEditing()
         XCTAssertEqual(model.paneAnnotations.map(\.text), ["Review this"])

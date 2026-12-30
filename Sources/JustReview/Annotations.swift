@@ -140,7 +140,7 @@ extension RepoModel {
         annotationStore?.markdown(for: paneAnnotations) ?? ""
     }
 
-    /// Copies all annotations (Copy button or ⌘C) and flashes "Copied" on the button.
+    /// Copies all annotations and flashes "Copied" on the button.
     func copyAnnotations() {
         guard !paneAnnotations.isEmpty else { return }
         NSPasteboard.general.clearContents()

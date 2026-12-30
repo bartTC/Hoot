@@ -13,7 +13,9 @@ All notable changes to JustReview. The format follows
   Folders and Git repositories start with the sidebar visible.
 - Open a `.diff` or `.patch` file to see the same highlighted changes as in Quick Look.
   Annotations refer to line numbers in the patch itself.
-- The Annotations bar stays visible in file and folder windows. In a separate file window,
+- Show or hide the entire Annotations bar with the toolbar button or ⌥⌘A.
+  Edit → Copy All Annotations (⇧⌘C) also works when the bar is hidden.
+- File and folder windows include the Annotations bar. In a separate file window,
   the list, Copy and Clear All apply only to the current file.
 - Switch between a readable column and full-width Markdown in the toolbar or with
   View → Full-Width Markdown. Quick Look follows the same choice.

@@ -78,7 +78,7 @@ struct AppCommands: Commands {
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
     @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
-    @AppStorage("annotationsCollapsed") private var annotationsCollapsed = false
+    @AppStorage(AnnotationsPane.collapsedKey) private var annotationsCollapsed = false
 
     /// The diff area shows one file, and it is a rendered Markdown file: what is about lines of
     /// code (wrapping, blame) has nothing to act on.
@@ -211,7 +211,7 @@ struct AppCommands: Commands {
                 }
             }
             .keyboardShortcut("c")
-            Button("Copy Annotations") { model?.copyAnnotations() }
+            Button("Copy All Annotations") { model?.copyAnnotations() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .disabled(model?.paneAnnotations.isEmpty ?? true)
             Button("Paste") { send(#selector(NSText.paste(_:))) }
