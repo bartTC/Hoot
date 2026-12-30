@@ -1,170 +1,118 @@
 # Hoot
 
-A macOS app for reviewing Git changes, reading Markdown and annotating files for the LLM of
-your choice.
+Hoot is a native Mac app for reviewing diffs, reading Markdown and annotating files. You can
+copy your notes and paste them into any AI coding agent. It works with Git repositories,
+folders and single files.
 
 **[Download the latest release](https://github.com/bartTC/JustReview/releases/latest)** for
-macOS 26 or later on Apple Silicon.
-
-![Hoot, a diff with an annotation and the annotation editor open under a line](docs/screenshot-editor.png)
-
-<table>
-  <tr>
-    <td align="center"><a href="docs/screenshot-code-stacked.png"><img src="docs/screenshot-code-stacked.png" width="130" alt="The changes of a Python test file, stacked, with an annotation under a line"></a><br><sub>Code, stacked</sub></td>
-    <td align="center"><a href="docs/screenshot-code-split.png"><img src="docs/screenshot-code-split.png" width="130" alt="The same changes side by side"></a><br><sub>Code, side by side</sub></td>
-    <td align="center"><a href="docs/screenshot-markdown-stacked.png"><img src="docs/screenshot-markdown-stacked.png" width="130" alt="A changed Markdown file, rendered: the old text in red above the new text in green, unchanged text folded away"></a><br><sub>Markdown, stacked</sub></td>
-    <td align="center"><a href="docs/screenshot-markdown-split.png"><img src="docs/screenshot-markdown-split.png" width="130" alt="The same Markdown changes side by side, the old version on the left"></a><br><sub>Markdown, side by side</sub></td>
-    <td align="center"><a href="docs/screenshot-markdown-preview.png"><img src="docs/screenshot-markdown-preview.png" width="130" alt="An unchanged Markdown file, rendered whole, with a table, a code block and a list"></a><br><sub>Markdown preview</sub></td>
-  </tr>
-</table>
-
-## Opening files and folders
-
-Choose File → Open… (⌘O), drop an item onto the window or Dock icon, or use `hoot`.
-Use the toolbar’s sidebar button or press ⌃⌘S to show or hide the entire sidebar in any
-document window. Each window has its own setting.
-
-- **File** — start with the sidebar hidden. Show it to browse the current file’s folder.
-  Files opened this way show the whole document, including files with
-  uncommitted changes. Use ⇧⌘M to switch between rendered Markdown and source. With syntax
-  highlighting enabled, `.diff` and `.patch` files show additions, deletions and changes
-  within lines. Line numbers and annotations refer to the patch file itself.
-- **Folder** — browse the file tree. Opening a subfolder such as `docs/` shows only that folder.
-  Subfolders load as you expand them. Hidden items, packages and symbolic links are skipped.
-- **Git repository root** — review changes with the Changes, Files and History tabs. Use
-  ⌥-click in the sidebar to see a file’s diff in a separate window.
-
-Search, annotations and live updates work in all three views. Annotations belong to the item
-you opened. A directly opened file keeps its own notes, separate from reviews of its parent
-folder or repository. A window opened with ⌥-click shares the sidebar’s notes.
-Use the toolbar button or ⌥⌘A to show or hide the Annotations bar below the document.
-When the bar is hidden, the button shows the number of annotations in the list.
-Click a note to jump to it. Edit → Copy All Annotations (⇧⌘C) also works with the bar hidden.
-In a separate file window the list, Copy and Clear All apply only to that file.
-
-## Quick Look
-
-Select a file in Finder and press Space. Hoot renders Markdown (`.md`, `.markdown`)
-and shows unified diffs (`.diff`, `.patch`) with additions, deletions and changes within
-lines highlighted. The preview uses your Hoot fonts, line spacing, bundled theme and
-line number setting, even when the app is closed.
-
-Quick Look reads only the selected document. Images in Markdown appear as their alt text or
-path. For files over 400 KB, the preview shows the first 400 KB as plain text.
+macOS 26 or later on Apple silicon.
 
 ## Features
 
-- **Everything that changed:** staged, unstaged and untracked files, shown as a tree.
-- **Stash or revert files:** mark one or more files in the list (⌘-click, ⇧-click) and
-  right-click them. Stash Changes… keeps their changes in a git stash, Revert Changes… takes
-  the files back to the last commit; a new file is moved to the Trash. Both ask first.
-- **Stacked or side-by-side diffs** with changed words highlighted and optional line wrapping,
-  just the changed parts or the whole file.
-- **All changes on one page:** Show All Changes (⇧⌘A) lists every file's changes one after
-  another, for an overview of a small change that touches several files.
-- **Markdown width** — choose View → Full-Width Markdown or click the horizontal arrows in
-  the toolbar while reading a Markdown file. Turn it off to return to the centered reading
-  column. Its maximum width is 40 times the Markdown font size by default (520 pt at 13 pt).
-  Adjust the multiplier from 30 to 60 in Settings → Fonts → Markdown → Reading width.
-  Quick Look uses the same settings. Markdown source stays left-aligned.
-- **Markdown properties** — Hoot and Quick Look display YAML front matter above the text.
-  Text values support inline Markdown. Lists appear as chips and booleans as read-only
-  checkboxes. Changed front matter and unsupported YAML stay visible as source.
-- **Rendered Markdown:** Markdown files are shown rendered, with headings, lists, definition
-  lists, tables, code blocks and pictures, or as source (⇧⌘M switches). In a changed file the
-  changed blocks are tinted green, each with its old version in red above it, or to the left
-  of it side by side. Unchanged text far from every change is folded away, so a small change
-  in a long document is found at once; a click on the row that stands for it unfolds it (⇧-click: all of the file's), and
-  View → Context Lines sets how much stays around a change (Whole File: the whole document).
-  Blocks are annotated like lines: the annotation is on the block's source
-  lines (`README.md:3-5`). The text has its own font, size and line height in
-  Settings → Fonts → Markdown.
-- **Line numbers** are on by default. View → Show Line Numbers toggles them in all windows.
-  The choice persists across launches.
-- **Find:** ⌘F looks for text in what the diff shows (a file, all changes on one page, a
-  commit, also rendered Markdown) and highlights every match; ⌘G and ⇧⌘G go to the next and
-  the previous one.
-- **Annotations for your LLM:** double-click any line, or a file's name, to add an annotation —
-  or click a line and just start typing. It's written right under the line; Return or a
-  click anywhere else saves it, Esc cancels.
-  Drag across several lines to mark them: typing or a double-click adds one annotation for all of them
-  (`path:12-18`), ⌘C copies their code without line numbers.
-  Copy all annotations as Markdown with one click (or ⇧⌘C) and paste them into the LLM of your choice:
+### Open anything
 
-  ```
-  ## src/utils/permissions.ts:6 (+)
-  Should this check the role first?
-  ```
+Hoot can open Git repositories, folders and individual files from Finder, with
+File → Open… (⌘O) or by dropping them onto the window or the Dock icon. You can also launch
+it directly from the terminal with `hoot`.
 
-  The LLM's changes show up automatically. When it changes an annotated line, that annotation is
-  dropped, so only the open points remain. Set an optional **Copy Prefix** in Settings →
-  Annotations to put the same instructions above the copied Markdown in every window.
-- **Local storage:** Hoot creates a single database in `~/Library/Application Support/Hoot/`
-  when you save your first annotation. Opening a file or folder leaves no empty annotation
-  records. If saved notes exceed 100 MB, Hoot removes the oldest sets of notes first, aiming
-  for 80 MB. Only closed files, folders and repositories unused for over a year qualify.
-- **History:** browse the commits and read each one's changes, every file in one view.
-- **Open Recent** on the start screen reopens files, folders and repositories. The same items
-  appear in the File menu and the Dock icon's menu.
-- **Worktrees:** in a repository with several git worktrees, switch between them with one
-  click, in the same window.
-- **Blame:** who last changed each line and when; click a name to see that commit.
-- **Syntax highlighting** for Python, JavaScript, TypeScript, JSON, CSS, HTML, Bash, Go, Rust,
-  Swift, YAML, Markdown and TOML.
-- **Themes:** every [Helix](https://docs.helix-editor.com/themes.html) theme is included. Pick
-  one for light mode and one for dark mode, or add your own.
-- **Live:** the view updates as files change on disk.
-- **Native macOS:** one window per repository, open any file's diff in its own window, light
-  and dark mode.
+### Unified diff
+
+Inside a Git repository, Hoot shows you what changed: staged, unstaged and untracked files
+in one sidebar. Added and removed lines share one column (⌘1), and the exact words you
+edited are highlighted.
+
+### All changes
+
+You can also see every changed file in a single scrolling view (⇧⌘A). Scroll through code
+and rendered Markdown in one pass and get through a review faster.
+
+### Inline annotations
+
+While you read, you can annotate any line or range of lines in Markdown, source code, diffs
+and patches. Double-click a line, or click it and start typing. You can also add notes to
+rendered Markdown blocks or entire files.
+
+### AI coding agents
+
+When you’re done, copy all your annotations together as Markdown (⇧⌘C) and paste them into
+any AI coding agent as a single prompt. Each note carries its file path and line numbers:
+
+```
+## src/utils/permissions.ts:6 (+)
+Should this check the role first?
+```
+
+Hoot refreshes the diff as the agent changes files. Notes follow lines that move and
+disappear when the line’s text changes, so only the open points remain.
+
+### Rendered Markdown diffs
+
+Hoot highlights changes in Markdown too. You see the edits inside formatted paragraphs,
+code blocks and checklists, without reading raw syntax. Unchanged sections fold away.
+⇧⌘M switches between rendered Markdown and source.
+
+### Side-by-side diff
+
+If you prefer two columns, switch to side by side (⌘2). The original code sits on the
+left, with the revised version aligned on the right.
+
+### Git worktrees
+
+Working in several worktrees? You can switch between them right from the toolbar, without
+reopening a folder or typing `cd` in the terminal. Each checkout keeps its own annotations.
+
+### History and blame
+
+The History tab lists the commits, each with all its changed files in one view. Blame
+(⌥⌘B) shows who last changed each line and links to that commit.
+
+### Markdown reader
+
+Hoot is also a Markdown reader. Open any file and you get tables, checklists, YAML front
+matter and syntax-highlighted code blocks. The reading column scales with the font size,
+or you can use the full window.
+
+### Standalone patches
+
+You don’t even need a repository. Open any `.diff` or `.patch` file and Hoot displays it
+with the line numbers from the patch itself.
+
+### Quick Look
+
+You don’t even have to open Hoot. Select a Markdown or `.diff` file in Finder, press Space
+and Quick Look shows the same preview, with your fonts and theme.
+
+### Fonts and themes
+
+Code and rendered Markdown each have their own font family, size and line height. Every
+[Helix](https://docs.helix-editor.com/themes.html) theme is included. Pick one for Light
+Mode and another for Dark Mode, or add your own.
 
 ## Install
 
-Requires macOS 26 or later on Apple Silicon.
+Hoot requires macOS 26 or later on Apple silicon.
 
 Download `Hoot-x.y.z.zip` from the
 [latest release](https://github.com/bartTC/JustReview/releases/latest), unzip it and move
-`Hoot.app` to Applications. Or build it yourself with the Command Line Tools for Xcode 26 or later.
+`Hoot.app` to Applications.
 
-    ./build.sh                # builds build/Hoot.app
-
-With `just`, use `just build` for the same local build or `just build --quicklook` to
-also register its Quick Look extension with Finder. Neither command changes your
-default apps for Markdown or patch files.
-
-Choose **Hoot → Install Command Line Tool…** to install `hoot`.
+Choose **Hoot → Install Command Line Tool…** to install `hoot`:
 
     hoot                      # open the current directory
     hoot ~/code/project       # review a Git repository
     hoot docs/                # browse just this folder
     hoot README.md            # read a single file
 
-## Keyboard shortcuts
+### Build from source
 
-| Shortcut | Action |
-|---|---|
-| ⌥⌘↓ / ⌥⌘↑ | Next / previous change (continues into the next file) |
-| ⌥⌘→ / ⌥⌘← | Next / previous file |
-| ⌘1 / ⌘2 | Stacked / side by side |
-| ⇧⌘A | Show all changes on one page |
-| ⇧⌘M | Render Markdown files, or show their source |
-| ⌥Z | Wrap lines |
-| ⌘F | Find in the diff shown (Esc closes the find bar) |
-| ⌘G / ⇧⌘G | Next / previous match (in the find field: Return / ⇧Return) |
-| ⌥⌘B | Show blame |
-| ⌃⌘1 / ⌃⌘2 / ⌃⌘3 | Changes / all files / history |
-| ⌥-click | Open a file's diff in its own window |
-| ⌘-click / ⇧-click in the file list | Mark more files, to stash or revert their changes together (right-click) |
-| ⌥⌘A | Show or hide annotations |
-| ⌘C | Copy the marked lines' code, or else the annotations as Markdown |
-| ⇧⌘C | Copy all annotations as Markdown, even with the bar hidden |
-| Return | Save the annotation being written (⇧Return for a new line) |
-| Esc | Cancel the annotation being written, or unmark lines |
-| ⌘R | Clear annotations |
-| ⌘N | New empty window |
-| ⌘O | Open a file, folder or Git repository |
-| ⌥⌘O, or double-click in the file list | Open the file in its default app |
+You need the Command Line Tools for Xcode 26 or later.
+
+    ./build.sh                # builds build/Hoot.app
+    just build --quicklook    # same build, and registers the Quick Look extension
+
+Neither command changes your default apps for Markdown or patch files.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Bundled grammars and themes keep their own licenses, included next
-to them.
+MIT, see [LICENSE](LICENSE). Bundled grammars and themes keep their own licenses, included
+next to them.
