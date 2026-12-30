@@ -7,6 +7,14 @@ struct RepoTab: Codable, Hashable {
     var file: String?
     var id = UUID()
     var standalone: Bool { file != nil || target.isFile }
+
+    /// Siblings of a directly opened file each have their own notes and recent item.
+    static func preview(in target: OpenTarget, file: String) -> RepoTab {
+        if target.isFile {
+            return RepoTab(target: .file(target.url.deletingLastPathComponent().appendingPathComponent(file)))
+        }
+        return RepoTab(target: target, file: file)
+    }
 }
 
 /// One per window: what it shows and how to reach it.
@@ -14,8 +22,8 @@ struct RepoTab: Codable, Hashable {
 final class WindowHandle: ObservableObject {
     /// Path of the opened item (nil for an empty window).
     var path: String?
-    /// Whether the window shows the file list beside the document.
-    @Published var showsChrome = true
+    /// A folder or repository window keeps its identity even with the sidebar hidden.
+    @Published var isMainWindow = true
     weak var window: NSWindow?
     /// Sets the window’s scene value.
     var adopt: (RepoTab) -> Void = { _ in }
@@ -88,7 +96,7 @@ final class WindowRouter {
 
     private func route(_ target: OpenTarget, preferring: WindowHandle?) {
         // A separate diff window must not intercept a request to open the full repository.
-        if let existing = handles.first(where: { $0.path == target.url.path && ($0.showsChrome || target.isFile) }) {
+        if let existing = handles.first(where: { $0.path == target.url.path && ($0.isMainWindow || target.isFile) }) {
             focus(existing)
             return
         }
@@ -114,7 +122,7 @@ final class WindowRouter {
                 return
             }
             guard root != handle.path else { return }
-            if let existing = handles.first(where: { $0 !== handle && $0.path == root && $0.showsChrome }) {
+            if let existing = handles.first(where: { $0 !== handle && $0.path == root && $0.isMainWindow }) {
                 focus(existing)
             } else {
                 handle.adopt(RepoTab(target: .repository(URL(fileURLWithPath: root))))
@@ -125,7 +133,7 @@ final class WindowRouter {
 
     /// Opens one file's diff in a window of its own (⌥-click, Open in New Window).
     func openFileWindow(in target: OpenTarget, file: String) {
-        openWindow?(value: RepoTab(target: target, file: file))
+        openWindow?(value: RepoTab.preview(in: target, file: file))
     }
 
     /// Called once a window shows a repository: the repository's main window gets its last
@@ -133,7 +141,7 @@ final class WindowRouter {
     func windowOpened(_ window: NSWindow, tab: RepoTab) {
         window.tabbingMode = .disallowed
         if !tab.standalone,
-           !handles.contains(where: { $0.path == tab.target.url.path && $0.showsChrome && $0.window != nil && $0.window !== window }) {
+           !handles.contains(where: { $0.path == tab.target.url.path && $0.isMainWindow && $0.window != nil && $0.window !== window }) {
             restoreFrame(window, root: tab.target.url.path)
         }
     }
@@ -145,7 +153,7 @@ final class WindowRouter {
     /// Remembers the window's size and position for its repository. Only full repository
     /// windows count (not diff-only windows), and not in full screen.
     func saveFrame(of handle: WindowHandle) {
-        guard let window = handle.window, let path = handle.path, handle.showsChrome, window.isVisible,
+        guard let window = handle.window, let path = handle.path, handle.isMainWindow, window.isVisible,
               !window.styleMask.contains(.fullScreen) else { return }
         UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: Self.frameKey(path))
     }
@@ -221,7 +229,7 @@ struct RepoWindow: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ContentView(model: model, handle: handle, showsChrome: handle.showsChrome)
+        ContentView(model: model, handle: handle)
             .frame(minWidth: tab?.standalone == true ? 420 : 800, minHeight: 500)
             .background(WindowReader { window in
                 handle.window = window
@@ -236,11 +244,12 @@ struct RepoWindow: View {
             .annotationEditorEvents(model: model, handle: handle)
             .onAppear {
                 handle.path = tab?.target.url.path
-                handle.showsChrome = !(tab?.standalone ?? false)
+                handle.isMainWindow = !(tab?.standalone ?? false)
                 handle.adopt = { next in
                     if tab != nil { tabbedFor.value = next.target.url.path }
                     handle.path = next.target.url.path
-                    handle.showsChrome = !next.standalone
+                    handle.isMainWindow = !next.standalone
+                    if handle.window?.isKeyWindow == true { WindowRouter.shared.windowBecameKey(handle) }
                     tab = next
                 }
                 WindowRouter.shared.register(handle, openWindow: openWindow)

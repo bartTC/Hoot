@@ -125,6 +125,7 @@ final class DocumentTests: XCTestCase {
         let model = RepoModel()
         let initial = SidebarTab.initial
         await model.open(.folder(root))
+        XCTAssertEqual(model.sidebarVisibility, .all)
         XCTAssertEqual(model.sidebarTab, .files)
         XCTAssertEqual(SidebarTab.initial, initial)
         XCTAssertFalse(model.isRepository)
@@ -162,6 +163,75 @@ final class DocumentTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertTrue(model.rendered?.rawText.contains("# Updated") == true)
+    }
+
+    @MainActor
+    func testFileSidebarRevealsSiblingsAndKeepsNotesWithEachFile() async throws {
+        _ = NSApplication.shared
+        let first = root.appendingPathComponent("First.md")
+        let second = root.appendingPathComponent("Second.md")
+        try Data("# First".utf8).write(to: first)
+        try Data("# Second".utf8).write(to: second)
+        defer {
+            for file in [first, second] {
+                try? FileManager.default.removeItem(at: AnnotationStore.directory(for: file.path))
+            }
+        }
+        let model = RepoModel()
+        await model.open(.file(first))
+        XCTAssertEqual(model.sidebarVisibility, .detailOnly)
+        XCTAssertNil(model.folderTree)
+        let store = model.annotationStore
+        model.sidebarVisibility = .all
+        model.browseFolder()
+        for _ in 0..<100 where model.folderTree?.count != 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(model.folderTree?.map(\.path), ["First.md", "Second.md"])
+        XCTAssertEqual(model.selection, "First.md")
+        XCTAssertTrue(model.annotationStore === store)
+        model.beginEditing(NoteAnchor(path: "First.md"))
+        model.editorDraft.text = "For the first file"
+        let tab = RepoTab.preview(in: .file(first), file: "Second.md")
+        await model.open(tab.target, select: tab.file)
+        XCTAssertEqual(model.sidebarVisibility, .all)
+        XCTAssertEqual(model.target, .file(second))
+        XCTAssertEqual(model.selection, "Second.md")
+        XCTAssertEqual(model.annotationStore?.root, second)
+        XCTAssertTrue(model.annotations.isEmpty)
+        XCTAssertEqual(store?.annotations.map(\.text), ["For the first file"])
+        model.sidebarVisibility = .detailOnly
+        XCTAssertEqual(model.selection, "Second.md")
+        XCTAssertTrue(model.hasAnnotationsPane)
+    }
+
+    @MainActor
+    func testGitSidebarVisibilityIsIndependentOfTheOpenDiff() async throws {
+        _ = NSApplication.shared
+        let git = Process()
+        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        git.arguments = ["init", "--quiet", root.path]
+        try git.run()
+        git.waitUntilExit()
+        XCTAssertEqual(git.terminationStatus, 0)
+        try Data("let x = 1".utf8).write(to: root.appendingPathComponent("New.swift"))
+        defer { try? FileManager.default.removeItem(at: AnnotationStore.directory(for: root.path)) }
+        let main = RepoModel()
+        await main.open(.repository(root))
+        XCTAssertEqual(main.sidebarVisibility, .all)
+        let detached = RepoModel()
+        await detached.open(.repository(root), select: "New.swift")
+        XCTAssertEqual(detached.sidebarVisibility, .detailOnly)
+        XCTAssertTrue(detached.annotationStore === main.annotationStore)
+        let tab = main.sidebarTab
+        main.sidebarVisibility = .detailOnly
+        detached.sidebarVisibility = .all
+        XCTAssertEqual(main.sidebarVisibility, .detailOnly)
+        XCTAssertEqual(main.sidebarTab, tab)
+        XCTAssertEqual(detached.selection, "New.swift")
+        XCTAssertEqual(detached.sidebarTab, .files)
+        XCTAssertTrue(detached.isRepository)
+        XCTAssertTrue(detached.hasAnnotationsPane)
     }
 
     @MainActor
@@ -361,13 +431,14 @@ final class DocumentTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: store) }
         let model = RepoModel()
         await model.open(.folder(root), select: file.lastPathComponent)
+        XCTAssertEqual(model.sidebarVisibility, .detailOnly)
         for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
         let suite = UUID().uuidString
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { prefs.removePersistentDomain(forName: suite) }
         prefs.set(false, forKey: "wrapLines")
         prefs.set(true, forKey: "annotationsCollapsed")
-        let host = NSHostingView(rootView: ContentView(model: model, handle: WindowHandle(), showsChrome: false)
+        let host = NSHostingView(rootView: ContentView(model: model, handle: WindowHandle())
             .defaultAppStorage(prefs))
         host.sizingOptions = []
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),

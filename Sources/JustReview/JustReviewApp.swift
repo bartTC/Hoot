@@ -84,9 +84,7 @@ struct AppCommands: Commands {
     /// code (wrapping, blame) has nothing to act on.
     private var rendersMarkdownAlone: Bool {
         guard let model, model.rendered?.markdown != nil else { return false }
-        let chrome = handle?.showsChrome != false
-        if chrome && model.sidebarTab == .history { return false }
-        return !(chrome && model.showsAllChanges)
+        return model.sidebarTab != .history && !model.showsAllChanges
     }
 
     /// Switches the sidebar to a tab (⌃⌘1/2/3); a checkmark shows the current one.
@@ -94,7 +92,7 @@ struct AppCommands: Commands {
         Toggle(tab.title, isOn: Binding(get: { model?.sidebarTab == tab },
                                         set: { if $0 { model?.sidebarTab = tab } }))
             .keyboardShortcut(key, modifiers: [.control, .command])
-            .disabled(model == nil || handle?.showsChrome == false)
+            .disabled(model?.isRepository != true)
     }
 
     var body: some Commands {
@@ -108,7 +106,7 @@ struct AppCommands: Commands {
             Button("Open…") { WindowRouter.shared.chooseItem(preferring: handle) }
                 .keyboardShortcut("o")
             RecentRepositoriesMenu(handle: handle)
-            if let model, let handle, handle.showsChrome, !model.worktrees.isEmpty {
+            if let model, let handle, handle.isMainWindow, !model.worktrees.isEmpty {
                 Menu("Switch Worktree") { WorktreeMenuItems(model: model, handle: handle) }
             }
             Divider()
@@ -126,8 +124,7 @@ struct AppCommands: Commands {
             }
             .disabled(!selectedFileExists)
         }
-        // The file list can't be hidden: drop "Show/Hide Sidebar".
-        CommandGroup(replacing: .sidebar) {}
+        SidebarCommands()
         // Read-only viewer: no save/revert, just Close.
         CommandGroup(replacing: .saveItem) {
             Button("Close") { NSApp.keyWindow?.performClose(nil) }
@@ -142,7 +139,7 @@ struct AppCommands: Commands {
                     .keyboardShortcut("2")
                 Toggle("Show All Changes", isOn: $showAllChanges)
                     .keyboardShortcut("a", modifiers: [.shift, .command])
-                    .disabled(handle?.showsChrome == false || model?.sidebarTab != .changes)
+                    .disabled(handle?.isMainWindow == false || model?.sidebarTab != .changes)
             }
             Toggle("Render Markdown", isOn: $renderMarkdown)
                 .keyboardShortcut("m", modifiers: [.shift, .command])
@@ -178,10 +175,10 @@ struct AppCommands: Commands {
             let inHistory = model?.sidebarTab == .history
             Button("Back") { model?.goBack() }
                 .keyboardShortcut("[")
-                .disabled(handle?.showsChrome == false || !(model?.canGoBack ?? false))
+                .disabled(handle?.isMainWindow == false || !(model?.canGoBack ?? false))
             Button("Forward") { model?.goForward() }
                 .keyboardShortcut("]")
-                .disabled(handle?.showsChrome == false || !(model?.canGoForward ?? false))
+                .disabled(handle?.isMainWindow == false || !(model?.canGoForward ?? false))
             Divider()
             if model?.isRepository == true {
                 Button("Next Change") { model?.changeJump = ChangeJump(forward: true) }
@@ -194,10 +191,10 @@ struct AppCommands: Commands {
             }
             Button("Next File") { model?.selectAdjacentFile(forward: true) }
                 .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
-                .disabled(handle?.showsChrome == false || inHistory)
+                .disabled(handle?.isMainWindow == false || inHistory)
             Button("Previous File") { model?.selectAdjacentFile(forward: false) }
                 .keyboardShortcut(.leftArrow, modifiers: [.option, .command])
-                .disabled(handle?.showsChrome == false || inHistory)
+                .disabled(handle?.isMainWindow == false || inHistory)
         }
         // ⌘C copies the marked lines' code, or else all annotations — except while editing text
         // (e.g. an annotation), where Cut/Copy/Paste/Select All behave as usual.

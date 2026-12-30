@@ -3,8 +3,6 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var model: RepoModel
     let handle: WindowHandle
-    /// File list and navigation controls are hidden for a file opened in its own window.
-    var showsChrome = true
     @AppStorage("diffMode") private var mode: DiffMode = .unified
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
@@ -15,14 +13,14 @@ struct ContentView: View {
     /// The diff area shows one file, and it is a rendered Markdown file: what is about lines of
     /// code (wrapping, blame) has nothing to act on.
     private var rendersMarkdownAlone: Bool {
-        guard !(showsChrome && model.sidebarTab == .history), !allChangesShown else { return false }
+        guard model.sidebarTab != .history, !allChangesShown else { return false }
         return model.rendered?.markdown != nil
     }
 
     /// Every changed file on one page instead of the selected one is asked for: only on the
     /// Changes tab. (A change too large for one page is still shown file by file.)
     private var allChangesWanted: Bool {
-        model.isRepository && showsChrome && showAllChanges && model.sidebarTab == .changes
+        model.isRepository && !model.isFileWindow && showAllChanges && model.sidebarTab == .changes
     }
 
     private var allChangesShown: Bool { allChangesWanted && !model.tooManyChanges }
@@ -30,7 +28,7 @@ struct ContentView: View {
     /// The diff with its toolbar items. They're declared on the detail column itself so they
     /// (and the spacer pushing the buttons right) land in the detail part of the toolbar.
     private var diffView: some View {
-        let inHistory = model.isRepository && showsChrome && model.sidebarTab == .history
+        let inHistory = model.isRepository && model.sidebarTab == .history
         return VStack(spacing: 0) {
             FindBar(find: model.find, escCloses: model.editing == nil,
                     divider: !inHistory && !allChangesWanted)
@@ -40,11 +38,11 @@ struct ContentView: View {
                 AllChangesView(model: model, mode: mode)
             } else {
                 if allChangesWanted { TooManyChangesNotice() }
-                DiffDetailView(model: model, mode: mode, showsFileList: showsChrome)
+                DiffDetailView(model: model, mode: mode, showsFileList: !model.isFileWindow)
             }
         }
         .toolbar {
-            if showsChrome {
+            if !model.isFileWindow {
                 ToolbarItem(placement: .navigation) { BackForwardButtons(model: model) }
             }
             if #available(macOS 26, *) {
@@ -64,7 +62,7 @@ struct ContentView: View {
                     .pickerStyle(.segmented)
                     .help("Stacked (⌘1) / Side by side (⌘2)")
 
-                    if showsChrome {
+                    if !model.isFileWindow {
                         Toggle(isOn: $showAllChanges) {
                             Label("Show All Changes", systemImage: "rectangle.stack")
                         }
@@ -73,7 +71,7 @@ struct ContentView: View {
                         .disabled(model.sidebarTab != .changes)
                     }
                 }
-                if !showsChrome, !model.isRepository, let path = model.selection {
+                if model.isFileWindow, !model.isRepository, let path = model.selection {
                     Button { model.beginEditing(NoteAnchor(path: path)) } label: {
                         Label("Annotate File", systemImage: model.annotation(path: path, key: nil) == nil
                               ? "text.bubble" : "text.bubble.fill")
@@ -106,7 +104,7 @@ struct ContentView: View {
                     }
                     .toggleStyle(.button)
                     .help("Show who last changed each line (⌥⌘B)")
-                    .disabled(showsChrome && model.sidebarTab == .history || rendersMarkdownAlone)
+                    .disabled(model.sidebarTab == .history || rendersMarkdownAlone)
                 }
                 Button { Task { await model.refresh() } } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
@@ -125,17 +123,14 @@ struct ContentView: View {
                 OpenItemView(handle: handle)
             } else {
                 VStack(spacing: 0) {
-                    if showsChrome {
-                        // The file list is essential: always visible, no toggle, can't be collapsed.
-                        NavigationSplitView(columnVisibility: .constant(.all)) {
-                            SidebarView(model: model, handle: handle)
-                                .navigationSplitViewColumnWidth(min: 200, ideal: 280, max: 500)
-                                .toolbar(removing: .sidebarToggle)
-                        } detail: {
-                            diffView
-                        }
-                    } else {
+                    NavigationSplitView(columnVisibility: $model.sidebarVisibility) {
+                        SidebarView(model: model, handle: handle)
+                            .navigationSplitViewColumnWidth(min: 200, ideal: 280, max: 500)
+                    } detail: {
                         diffView
+                    }
+                    .onChange(of: model.sidebarVisibility, initial: true) {
+                        if model.sidebarVisibility != .detailOnly { model.browseFolder() }
                     }
                     if model.hasAnnotationsPane {
                         AnnotationsPane(model: model)
@@ -182,7 +177,7 @@ private struct DocumentToolbar: ViewModifier {
 extension ContentView {
     /// The shown file's name, or the shown commit's subject on the History tab.
     fileprivate var windowTitle: String {
-        if showsChrome && model.sidebarTab == .history {
+        if model.sidebarTab == .history {
             return model.commits.first { $0.id == model.selectedCommit }?.subject ?? model.repoName
         }
         return model.selection.map { ($0 as NSString).lastPathComponent } ?? model.repoName

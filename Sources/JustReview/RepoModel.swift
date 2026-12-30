@@ -70,6 +70,7 @@ final class RepoModel: ObservableObject {
         guard let target else { return nil }
         return target.isFile ? target.url.deletingLastPathComponent() : target.url
     }
+    @Published var sidebarVisibility: NavigationSplitViewVisibility = .all
     @Published private(set) var folderTree: [FileTreeNode]?
     private var expandedFolders = Set<String>()
     @Published private(set) var documentError: String?
@@ -144,9 +145,9 @@ final class RepoModel: ObservableObject {
     /// The file the Changes and the Files tab each showed last. The tabs are independent: each
     /// has a file of its own, and nothing carries over from one to the other.
     private var tabSelection: [SidebarTab: String] = [:]
-    /// The window shows one file only, without the file list (a file opened in its own window).
-    private var isFileWindow = false
-    var hasAnnotationsPane: Bool { target != nil && (isFileWindow || sidebarTab != .history) }
+    /// A separate preview scopes annotations to one file even with the sidebar visible.
+    private(set) var isFileWindow = false
+    var hasAnnotationsPane: Bool { target != nil && sidebarTab != .history }
 
     /// An Option-click window shares its store with the sidebar, but can only reveal its own notes.
     var paneAnnotations: [Annotation] {
@@ -290,6 +291,11 @@ final class RepoModel: ObservableObject {
     // MARK: Opening
 
     func open(_ target: OpenTarget, select: String? = nil) async {
+        saveEditing()
+        let browsing = self.target?.isFile == true && target.isFile && sidebarVisibility != .detailOnly
+        let sameFolder = browsing && root == target.url.deletingLastPathComponent()
+        // A detached Git diff starts on Files even if the main window was showing History.
+        if select != nil && target.isRepository { sidebarTab = .files }
         self.target = target
         error = nil
         backForward = []
@@ -306,8 +312,11 @@ final class RepoModel: ObservableObject {
         didInitialSelection = false
         tabSelection = [:]
         isFileWindow = target.isFile || select != nil
-        expandedFolders = []
-        folderTree = !isRepository && !isFileWindow ? [] : nil
+        sidebarVisibility = isFileWindow && !browsing ? .detailOnly : .all
+        if !sameFolder {
+            expandedFolders = []
+            folderTree = !isRepository && sidebarVisibility == .all ? [] : nil
+        }
         if !isRepository { sidebarTab = .files }
         commits = []
         historyLoaded = false
@@ -318,15 +327,28 @@ final class RepoModel: ObservableObject {
         annotationSubscription = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         selection = target.isFile ? target.url.lastPathComponent : select
         guard let root else { return }
-        watcher = FileWatcher(root: root, file: isFileWindow && !isRepository ? selection : nil) { [weak self] in
-            Task { await self?.refresh() }
-        }
-        if isFileWindow && !isRepository {
-            // Setting the selection above already started rendering this file.
+        watch(root)
+        if isFileWindow && !isRepository && (folderTree == nil || sameFolder) {
+            // Selecting a sibling keeps the same directory listing.
             await validateAnnotations(changes: [], root: root)
         } else {
             await refresh()
         }
+    }
+
+    private func watch(_ root: URL) {
+        watcher = FileWatcher(root: root, file: !isRepository && folderTree == nil ? selection : nil) { [weak self] in
+            Task { await self?.refresh() }
+        }
+    }
+
+    /// A file preview doesn't enumerate or watch its siblings until the sidebar is requested.
+    func browseFolder() {
+        guard !isRepository, folderTree == nil, let root else { return }
+        folderTree = []
+        if let selection { revealFolders(for: selection) }
+        watch(root)
+        Task { await refresh() }
     }
 
     /// The folder browser only reads unfolded directories, including ancestors of a file
@@ -370,7 +392,7 @@ final class RepoModel: ObservableObject {
                     let tree = try await Task.detached { try FileTree.read(root, expanded: expanded) }.value
                     guard root == self.root, expandedFolders == expanded else { return }
                     if folderTree != tree { folderTree = tree }
-                    if let selection, !FileActions.exists(selection, in: root) { self.selection = nil }
+                    if !isFileWindow, let selection, !FileActions.exists(selection, in: root) { self.selection = nil }
                 } catch {
                     self.error = error.localizedDescription
                 }

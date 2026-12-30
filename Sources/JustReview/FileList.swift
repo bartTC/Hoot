@@ -20,9 +20,13 @@ struct FileListView: View {
                     folderTree: model.folderTree, setExpanded: model.setExpanded,
                     unchanged: showAll ? model.unchanged : [], selection: model.selection,
                     font: FontPrefs.listFont(family: family, size: size),
-                    select: { model.selection = $0 },
-                    // Right-click or ⌥-click: the file's diff in a window of its own (no file
-                    // list, no annotations pane).
+                    select: { path in
+                        if let target = model.target, target.isFile {
+                            handle.adopt(.preview(in: target, file: path))
+                        } else {
+                            model.selection = path
+                        }
+                    },
                     openInNewWindow: { path in
                         guard let target = model.target else { return }
                         WindowRouter.shared.openFileWindow(in: target, file: path)

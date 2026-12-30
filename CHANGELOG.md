@@ -8,6 +8,9 @@ All notable changes to JustReview. The format follows
 
 ### Added
 
+- Show or hide the sidebar in any document window with the toolbar button or ⌃⌘S.
+  Files start with it hidden. Show it to browse the file’s folder.
+  Folders and Git repositories start with the sidebar visible.
 - Open a `.diff` or `.patch` file to see the same highlighted changes as in Quick Look.
   Annotations refer to line numbers in the patch itself.
 - The Annotations bar stays visible in file and folder windows. In a separate file window,

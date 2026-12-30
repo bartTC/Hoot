@@ -29,7 +29,7 @@ private struct BackForwardGestures: ViewModifier {
     /// Acts on a page swipe or side-button click in this window; true when it was used.
     @MainActor
     private func perform(_ event: NSEvent) -> Bool {
-        guard event.window != nil, event.window === handle.window, handle.showsChrome else { return false }
+        guard event.window != nil, event.window === handle.window, handle.isMainWindow else { return false }
         switch event.type {
         // Three-finger swipes arrive only when the setting includes three fingers.
         // A swipe to the right (fingers moving left to right) goes back, as in Safari.

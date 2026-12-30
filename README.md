@@ -21,8 +21,11 @@ macOS 15 or later on Apple Silicon.
 ## Opening files and folders
 
 Choose File → Open… (⌘O), drop an item onto the window or Dock icon, or use `jrev`.
+Use the toolbar’s sidebar button or press ⌃⌘S to show or hide the entire sidebar in any
+document window. Each window has its own setting.
 
-- **File** — read the whole file in its own window without a sidebar. This includes files with
+- **File** — start with the sidebar hidden. Show it to browse the current file’s folder.
+  Files opened this way show the whole document, including files with
   uncommitted changes. Use ⇧⌘M to switch between rendered Markdown and source. With syntax
   highlighting enabled, `.diff` and `.patch` files show additions, deletions and changes
   within lines. Line numbers and annotations refer to the patch file itself.
