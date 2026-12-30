@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hoot — Code review and Markdown for macOS</title>
+  <meta name="description" content="Hoot is a free Mac app for reviewing diffs, reading Markdown and adding notes to Git repositories, folders and individual files.">
+  <link rel="icon" href="assets/owl.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="note" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v10q0 2-2 2h-9l-6 4v-4q-1 0-1-2V6q0-2 2-2ZM8 9h8m-8 4h5"/></symbol>
+    <symbol id="split-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/></symbol>
+    <symbol id="doc" viewBox="0 0 24 24"><path d="M14 2H6a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7zM14 2v5h5M9 12h6m-6 4h4"/></symbol>
+    <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M6 8v8m12-8c0 6-12 2-12 8"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2"/></symbol>
+    <symbol id="live" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="type-icon" viewBox="0 0 24 24"><path d="M3 8V5h12v3M9 5v14m-3 0h6m2-6v-2h8v2m-4-2v8m-2 0h4"/></symbol>
+    <symbol id="width-icon" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16M7 6h10M7 10h10M7 14h10M7 18h6"/></symbol>
+    <symbol id="theme-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></symbol>
+  </svg>
+
+  <header id="top">
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="#top"><img src="assets/owl.svg" alt="" width="42" height="42">Hoot</a>
+      <a class="github" href="https://github.com/bartTC/Hoot">GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    </nav>
+
+    <div class="hero wrap">
+      <div class="intro">
+        <h1>See what<br><span>changed.</span></h1>
+        <p>Hoot is a native Mac app for reviewing diffs, reading Markdown and annotating files. You can copy your notes and paste them into any AI coding agent.</p>
+        <p>Works with Git repositories, folders and single files.</p>
+        <a class="button" href="https://github.com/bartTC/Hoot/releases/latest"><svg aria-hidden="true"><use href="#down"/></svg>Download for Mac</a>
+        <small>macOS 26+ &nbsp;·&nbsp; Apple silicon</small>
+      </div>
+      <div class="orbit" aria-hidden="true"><img src="assets/owl.svg" alt=""></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="preview" aria-label="Hoot feature gallery">
+      <div class="reel" tabindex="0" role="region" aria-label="Feature screenshots">
+        <figure data-slide="launch" aria-labelledby="launch-title">
+          <button type="button" class="prev" aria-label="Previous · macOS Quick Look"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-launch" aria-label="Enlarge · Welcome to Hoot">
+            <img src="assets/launch.webp" alt="Hoot’s empty start window behind a terminal showing six modified files and the hoot command at the prompt.">
+          </button>
+          <button type="button" class="next" aria-label="Next · Unified Diff"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-launch" popover>
+            <button popovertarget="zoom-launch" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/launch.webp" loading="lazy" alt="Hoot’s empty start window behind a terminal showing six modified files and the hoot command at the prompt.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="launch-title">Welcome to Hoot</h2>
+            <p>Hoot can open Git repositories, folders and individual files from Finder. You can also launch it directly from the terminal with <code>hoot</code>.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="review" aria-labelledby="review-title">
+          <button type="button" class="prev" aria-label="Previous · Welcome to Hoot"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-review" aria-label="Enlarge · Unified Diff">
+            <img src="assets/review.webp" loading="lazy" alt="A Swift diff in MarkdownViews.swift with green additions and red deletions.">
+          </button>
+          <button type="button" class="next" aria-label="Next · All Changes"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-review" popover>
+            <button popovertarget="zoom-review" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/review.webp" loading="lazy" alt="A Swift diff in MarkdownViews.swift with green additions and red deletions.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="review-title">Unified Diff</h2>
+            <p>Inside a Git repository, Hoot shows you what changed. Added and removed lines share one column, and the exact words you edited are highlighted.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="all-changes" aria-labelledby="all-changes-title">
+          <button type="button" class="prev" aria-label="Previous · Unified Diff"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-all-changes" aria-label="Enlarge · All Changes">
+            <img src="assets/all-changes.webp" alt="Changes to the reading width in Design.md and the Swift implementation in Fonts.swift." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · Inline Annotations"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-all-changes" popover>
+            <button popovertarget="zoom-all-changes" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/all-changes.webp" loading="lazy" alt="Changes to the reading width in Design.md and the Swift implementation in Fonts.swift.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="all-changes-title">All Changes</h2>
+            <p>You can also see every changed file in a single scrolling view. Scroll through code and rendered Markdown in one pass and get through a review faster.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="annotate" aria-labelledby="annotate-title">
+          <button type="button" class="prev" aria-label="Previous · All Changes"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-annotate" aria-label="Enlarge · Inline Annotations">
+            <img src="assets/annotate.webp" alt="An inline editor under line 118 asks to cap the animation at 450 ms." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · AI Coding Agents"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-annotate" popover>
+            <button popovertarget="zoom-annotate" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/annotate.webp" loading="lazy" alt="An inline editor under line 118 asks to cap the animation at 450 ms.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="annotate-title">Inline Annotations</h2>
+            <p>While you read, you can annotate any line or range of lines in Markdown, source code, diffs and patches. You can also add notes to rendered Markdown blocks or entire files.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="paste" aria-labelledby="paste-title">
+          <button type="button" class="prev" aria-label="Previous · Inline Annotations"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-paste" aria-label="Enlarge · AI Coding Agents">
+            <img src="assets/paste.webp" alt="A Claude Code prompt over Hoot contains the copied file path, line number and request for a 450 ms limit." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · Rendered Markdown Diffs"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-paste" popover>
+            <button popovertarget="zoom-paste" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/paste.webp" loading="lazy" alt="A Claude Code prompt over Hoot contains the copied file path, line number and request for a 450 ms limit.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="paste-title">AI Coding Agents</h2>
+            <p>When you’re done, copy all your annotations together as Markdown and paste them into any AI coding agent as a single prompt.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="markdown-diff" aria-labelledby="markdown-diff-title">
+          <button type="button" class="prev" aria-label="Previous · AI Coding Agents"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-markdown-diff" aria-label="Enlarge · Rendered Markdown Diffs">
+            <img src="assets/markdown-diff.webp" alt="A revised paragraph, a Swift expression and a new checklist item in Typography.md." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · Side-by-Side Diff"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-markdown-diff" popover>
+            <button popovertarget="zoom-markdown-diff" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/markdown-diff.webp" loading="lazy" alt="A revised paragraph, a Swift expression and a new checklist item in Typography.md.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="markdown-diff-title">Rendered Markdown Diffs</h2>
+            <p>Hoot highlights changes in Markdown too. You see the edits inside formatted paragraphs, code blocks and checklists, without reading raw syntax.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="split" aria-labelledby="split-title">
+          <button type="button" class="prev" aria-label="Previous · Rendered Markdown Diffs"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-split" aria-label="Enlarge · Side-by-Side Diff">
+            <img src="assets/split.webp" alt="Two versions of the Swift animation code aligned by line in Dark Mode." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · Git Worktrees"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-split" popover>
+            <button popovertarget="zoom-split" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/split.webp" loading="lazy" alt="Two versions of the Swift animation code aligned by line in Dark Mode.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="split-title">Side-by-Side Diff</h2>
+            <p>If you prefer two columns, switch to side by side. The original code sits on the left, with the revised version aligned on the right.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="worktrees" aria-labelledby="worktrees-title">
+          <button type="button" class="prev" aria-label="Previous · Side-by-Side Diff"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-worktrees" aria-label="Enlarge · Git Worktrees">
+            <img src="assets/worktrees.webp" alt="The worktree menu lists main and three linked checkouts with their branch names." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · Beautiful Markdown Reader"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-worktrees" popover>
+            <button popovertarget="zoom-worktrees" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/worktrees.webp" loading="lazy" alt="The worktree menu lists main and three linked checkouts with their branch names.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="worktrees-title">Git Worktrees</h2>
+            <p>Working in several worktrees? You can switch between them right from the toolbar, without reopening a folder or typing <code>cd</code> in the terminal.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="markdown" aria-labelledby="markdown-title">
+          <button type="button" class="prev" aria-label="Previous · Git Worktrees"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-markdown" aria-label="Enlarge · Beautiful Markdown Reader">
+            <img src="assets/markdown.webp" alt="Typography.md in a standalone window with a Swift example, a checklist and a table." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · Standalone Patches"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-markdown" popover>
+            <button popovertarget="zoom-markdown" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/markdown.webp" loading="lazy" alt="Typography.md in a standalone window with a Swift example, a checklist and a table.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="markdown-title">Beautiful Markdown Reader</h2>
+            <p>Hoot is also a Markdown reader. Open any file and you get tables, checklists and syntax-highlighted code blocks.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="patch" aria-labelledby="patch-title">
+          <button type="button" class="prev" aria-label="Previous · Beautiful Markdown Reader"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-patch" aria-label="Enlarge · Standalone Patches">
+            <img src="assets/patch.webp" alt="PaperFold.diff in a separate window with highlighted Swift additions and deletions." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · macOS Quick Look"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-patch" popover>
+            <button popovertarget="zoom-patch" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/patch.webp" loading="lazy" alt="PaperFold.diff in a separate window with highlighted Swift additions and deletions.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="patch-title">Standalone Patches</h2>
+            <p>You don’t even need a repository. Open any .diff or .patch file and Hoot displays it with the line numbers from the patch itself.</p>
+          </figcaption>
+        </figure>
+        <figure data-slide="quick-look" aria-labelledby="quick-look-title">
+          <button type="button" class="prev" aria-label="Previous · Standalone Patches"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <button class="shot" popovertarget="zoom-quick-look" aria-label="Enlarge · macOS Quick Look">
+            <img src="assets/quick-look.webp" alt="The Quick Look panel showing Typography.md with a link, code block, checklist and table." loading="lazy">
+          </button>
+          <button type="button" class="next" aria-label="Next · Welcome to Hoot"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div class="zoom" id="zoom-quick-look" popover>
+            <button popovertarget="zoom-quick-look" popovertargetaction="hide" aria-label="Close enlarged screenshot">
+              <img src="assets/quick-look.webp" loading="lazy" alt="The Quick Look panel showing Typography.md with a link, code block, checklist and table.">
+            </button>
+          </div>
+          <figcaption>
+            <h2 id="quick-look-title">macOS Quick Look</h2>
+            <p>You don’t even have to open Hoot. Select a Markdown or .diff file in Finder, press Space and Quick Look shows the same preview.</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="wrap">
+      <h2>Inside Hoot</h2>
+      <div class="features">
+        <article>
+          <svg aria-hidden="true"><use href="#split-icon"/></svg>
+          <h3>Code comparison</h3>
+          <p>Unified and side-by-side diffs highlight changes down to individual words, even on long lines.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#doc"/></svg>
+          <h3>Rendered Markdown</h3>
+          <p>Headings, tables and code blocks keep their formatting. Unchanged sections fold away.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#note"/></svg>
+          <h3>Review notes</h3>
+          <p>Copy All Annotations includes file paths and line numbers so the agent knows which lines each note refers to.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#type-icon"/></svg>
+          <h3>Typography</h3>
+          <p>Code and rendered Markdown each have their own settings for font family, size and line height.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#width-icon"/></svg>
+          <h3>Reading width</h3>
+          <p>The Markdown column scales with the font size. You can adjust its width or use the full window.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#theme-icon"/></svg>
+          <h3>175 syntax themes</h3>
+          <p>You can pick one theme for Light Mode and another for Dark Mode, or add your own Helix themes.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#live"/></svg>
+          <h3>Live updates</h3>
+          <p>Hoot refreshes the diff as files change. Notes follow lines that move and disappear when the line’s text changes.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#history"/></svg>
+          <h3>History and blame</h3>
+          <p>Each line links to the author and commit behind it, including the other files changed in that commit.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#branch"/></svg>
+          <h3>Worktrees</h3>
+          <p>Each checkout keeps its own annotations. The sidebar lists staged, unstaged and untracked files together.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="download">
+      <img src="assets/owl.svg" alt="" width="94" height="93">
+      <h2>Get Hoot for Mac</h2>
+      <p>Free and open source<span> · </span>macOS&nbsp;26 or later on Apple&nbsp;silicon</p>
+      <a class="button" href="https://github.com/bartTC/Hoot/releases/latest">Download on GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="assets/owl.svg" alt="" width="30" height="30">Hoot</a>
+    <a href="https://github.com/bartTC/Hoot/blob/main/LICENSE">MIT License</a>
+    <a href="https://github.com/bartTC/Hoot">GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </footer>
+  <script>
+    const reel = document.querySelector('.reel')
+    reel.addEventListener('click', event => {
+      const button = event.target.closest('.prev, .next')
+      if (!button) return
+      const slide = button.closest('figure')
+      const next = button.classList.contains('next')
+      const target = next
+        ? slide.nextElementSibling || reel.firstElementChild
+        : slide.previousElementSibling || reel.lastElementChild
+      target.querySelector(next ? '.next' : '.prev').focus({ preventScroll: true })
+      reel.scrollTo({ left: target.offsetLeft })
+    })
+  </script>
+</body>
+</html>

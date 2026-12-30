@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="130 130 764 754">
+  <!-- Layers from Resources/AppIcon.icon, back to front. -->
+  <defs>
+    <linearGradient id="plumage" x2="0" y2="1">
+      <stop stop-color="#ffde70"/>
+      <stop offset="1" stop-color="#ff7115"/>
+    </linearGradient>
+    <linearGradient id="mask" x2="0" y2="1">
+      <stop stop-color="#fffef6"/>
+      <stop offset="1" stop-color="#ffe9b3"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#plumage)" d="M512 269 Q358 269 178 148 Q135 118 144 174 Q153 261 194 346 Q124 418 146 556 C177 750 351 786 487 867 Q512 882 537 867 C673 786 847 750 878 556 Q900 418 830 346 Q871 261 880 174 Q889 118 846 148 Q666 269 512 269Z"/>
+  <path fill="url(#mask)" transform="translate(30 12) scale(.9414 .965)" d="M512 412 C391 254 166 293 153 489 C137 720 415 797 512 629 C609 797 887 720 871 489 C858 293 633 254 512 412Z"/>
+  <g fill="#21183a">
+    <path d="M454 642 Q512 584 570 642 L528 759 Q512 788 496 759Z"/>
+    <circle cx="353" cy="510" r="124"/>
+    <circle cx="671" cy="510" r="124"/>
+  </g>
+  <rect x="275" y="483" width="156" height="54" rx="27" fill="#ff796e"/>
+  <g fill="#49ffd2">
+    <rect x="590" y="484" width="162" height="52" rx="26"/>
+    <rect x="645" y="429" width="52" height="162" rx="26"/>
+  </g>
+</svg>

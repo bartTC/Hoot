@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 540">
+  <defs>
+    <path id="spark" d="M0 -16Q1 -1 12 0Q1 1 0 16Q-1 1 -12 0Q-1 -1 0 -16Z"/>
+    <path id="plus" d="M-7 0H7M0 -7V7" stroke-width="4" stroke-linecap="round"/>
+  </defs>
+  <g fill="none" stroke="#dac1ff">
+    <circle cx="300" cy="270" r="233" opacity=".16"/>
+    <circle cx="300" cy="270" r="264" opacity=".13" stroke-dasharray="2 7"/>
+    <ellipse cx="300" cy="270" rx="305" ry="101" transform="rotate(-24 300 270)" opacity=".34"/>
+  </g>
+  <g fill="#ffde70">
+    <use href="#spark" x="85" y="114"/>
+    <use href="#spark" x="501" y="391"/>
+    <use href="#spark" transform="translate(16 287) scale(.5)"/>
+    <circle cx="346" cy="42" r="4"/>
+    <circle cx="254" cy="498" r="2.5"/>
+  </g>
+  <g fill="#fffef6">
+    <use href="#spark" x="426" y="55"/>
+    <use href="#spark" transform="translate(151 457) scale(.7)"/>
+    <use href="#spark" transform="translate(581 199) scale(.6)"/>
+    <circle cx="51" cy="211" r="2.5"/>
+    <circle cx="228" cy="78" r="2"/>
+    <circle cx="528" cy="275" r="2"/>
+    <circle cx="61" cy="419" r="2"/>
+    <circle cx="437" cy="470" r="2"/>
+  </g>
+  <g stroke="#49ffd2">
+    <use href="#plus" transform="translate(540 105) rotate(12) scale(1.35)"/>
+    <use href="#plus" transform="translate(65 350) rotate(-12) scale(.7)"/>
+  </g>
+  <g stroke="#ff796e" stroke-linecap="round">
+    <path d="M80 394l19 -6" stroke-width="7"/>
+    <path d="M555 303l12 4" stroke-width="5"/>
+  </g>
+</svg>
