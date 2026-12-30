@@ -360,11 +360,13 @@ struct OpenItemView: View {
         ContentUnavailableView {
             Label("Open a File or Folder", systemImage: "folder")
         } description: {
-            Text("Drop a file, folder or Git repository here, or open one with “jrev”.")
+            Text("Drop a file, folder or Git repository here,\nor open one with “jrev”.")
         } actions: {
             Button("Open…") { WindowRouter.shared.chooseItem(preferring: handle) }
             RecentRepositoriesMenu(handle: handle).fixedSize()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
         .onAppear { RecentRepositories.shared.reload() }
     }
 }
