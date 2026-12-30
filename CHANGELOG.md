@@ -4,6 +4,12 @@ All notable changes to JustReview. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- A night owl with a red minus and a green plus for eyes replaces the three stars on the app icon.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

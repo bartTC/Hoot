@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><linearGradient id="t" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#FFDE70"/><stop offset="1" stop-color="#FF7115"/></linearGradient></defs><path fill="url(#t)" d="M 512 269 Q 358 269 178 148 Q 135 118 144 174 Q 153 261 194 346 Q 124 418 146 556 C 177 750 351 786 487 867 Q 512 882 537 867 C 673 786 847 750 878 556 Q 900 418 830 346 Q 871 261 880 174 Q 889 118 846 148 Q 666 269 512 269 Z"/>
+</svg>
