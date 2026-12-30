@@ -63,10 +63,29 @@ struct FileContents {
         }
     }
 
-    var raw: String {
-        guard let text else { return "Binary files differ\n" }
+    private var lines: [String]? {
+        guard let text else { return nil }
         var lines = text.components(separatedBy: "\n")
         if lines.last == "" { lines.removeLast() }
+        return lines
+    }
+
+    /// Keep original lines, including metadata and +/- prefixes, for Copy Lines and notes.
+    func renderedPatch(raw: String, change: FileChange, tabWidth: Int, styler: ThemeStyler, dark: Bool) -> RenderedDiff? {
+        guard ["diff", "patch"].contains((change.path as NSString).pathExtension.lowercased()),
+              let lines, let rows = try? DiffRenderer.patchRows(lines, tabWidth: tabWidth, styler: styler, dark: dark)
+        else { return nil }
+        let lineTexts = Dictionary(uniqueKeysWithValues: lines.enumerated().map {
+            (LineKey(side: .context, line: $0.offset + 1), $0.element)
+        })
+        return RenderedDiff(changeID: change.id, rawText: raw, unified: rows, split: [],
+                            tabWidth: tabWidth, syntaxEnabled: true, themeName: styler.theme.name,
+                            maxLineNumber: lines.count, maxColumns: rows.map { $0.text.characters.count }.max() ?? 0,
+                            added: 0, removed: 0, isBinary: false, notes: [], lineTexts: lineTexts)
+    }
+
+    var raw: String {
+        guard let lines else { return "Binary files differ\n" }
         guard !lines.isEmpty else { return "" }
         return "@@ -1,\(lines.count) +1,\(lines.count) @@\n" + lines.map { " " + $0 }.joined(separator: "\n")
     }

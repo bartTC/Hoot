@@ -561,6 +561,10 @@ final class RepoModel: ObservableObject {
                                                         old: { Self.oldText(of: change, in: root) },
                                                         new: currentText) { return diff }
                 }
+                if syntaxEnabled, let patch = contents?.renderedPatch(raw: raw, change: change, tabWidth: tabWidth,
+                                                                      styler: styler, dark: isDark) {
+                    return patch
+                }
                 let syntax = syntaxEnabled ? Self.syntax(path: change.path, styledScopes: styledScopes,
                     old: { Self.oldText(of: change, in: root) },
                     new: currentText) : .none

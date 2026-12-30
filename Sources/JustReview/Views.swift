@@ -1159,18 +1159,21 @@ struct UnifiedRowView: View {
                     if let blameWidth { BlameCellView(model: model, cell: blame, width: blameWidth) }
                     HStack(alignment: .top, spacing: 0) {
                         if !singleNumber { LineNumber(number: row.oldNo, width: gutter, tint: numberTint) }
-                        LineNumber(number: row.newNo, width: gutter, tint: numberTint)
+                        LineNumber(number: singleNumber ? key.line : row.newNo, width: gutter, tint: numberTint)
                         Text(DiffStyle.marker(row.kind))
                             .foregroundStyle(numberTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
                             .frame(width: 16)
                         FindableText(find: model.find, text: row.text,
                                      slot: FindSlot(file: path, row: row.id, column: 0))
+                            .fontWeight(row.isFileHeader ? .semibold : nil)
+                            .opacity(row.header == nil || row.isFileHeader ? 1 : 0.75)
                             .diffLine(lineMode)
                             .padding(.leading, columnWidth)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background { ColumnGuideLine() }
                     }
-                    .padding(.vertical, linePadding)
+                    .padding(.vertical, linePadding + (row.header == nil ? 0 : (row.isFileHeader ? 4 : 2)))
+                    .background(row.headerBackground)
                     .background(GutterBackground(kind: row.kind,
                                                  width: gutter * (singleNumber ? 1 : 2) + 16))
                     .overlay(alignment: .leading) {

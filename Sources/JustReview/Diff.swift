@@ -179,6 +179,16 @@ struct UnifiedRow: Identifiable {
     let text: AttributedString
     /// Set on hunk header rows.
     var hunk: HunkInfo? = nil
+
+    var isFileHeader: Bool {
+        guard let header else { return false }
+        return header.hasPrefix("diff ") || header.hasPrefix("--- ") || header.hasPrefix("+++ ")
+    }
+
+    var headerBackground: Color {
+        guard let header else { return .clear }
+        return header.hasPrefix("@@") ? DiffStyle.hunkBG : DiffStyle.fillerBG
+    }
 }
 
 struct SideCell {
@@ -293,6 +303,51 @@ enum DiffRenderer {
         var old: [[TokenRun]]?
         var new: [[TokenRun]]?
         static let none = Syntax()
+    }
+
+    /// Keep mail headers, filenames, mode changes and binary markers verbatim. Only pass
+    /// individual hunks to the app renderer, which expects a diff of a single file.
+    static func patchRows(_ lines: [String], tabWidth: Int, styler: ThemeStyler?, dark: Bool) throws -> [UnifiedRow] {
+        var rows: [UnifiedRow] = []
+        // The coordinates inside each hunk repeat across files. Use the physical patch
+        // line for row identity and annotations, retaining hunk numbers for Quick Look.
+        func append(_ line: String, rendered: UnifiedRow? = nil) {
+            let key = LineKey(side: .context, line: rows.count + 1)
+            rows.append(UnifiedRow(id: rows.count, header: rendered == nil ? line : nil, key: key,
+                                   kind: rendered?.kind ?? .context, oldNo: rendered?.oldNo, newNo: rendered?.newNo,
+                                   text: rendered?.text ?? AttributedString(line)))
+        }
+
+        let header = #/^@@ -([0-9]{1,10})(?:,([0-9]+))? \+([0-9]{1,10})(?:,([0-9]+))? @@/#
+        var index = 0
+        while index < lines.count {
+            try Task.checkCancellation()
+            let start = index
+            index += 1
+            guard let match = lines[start].prefixMatch(of: header),
+                  var old = Int(match.2 ?? "1"), var new = Int(match.4 ?? "1") else {
+                append(lines[start])
+                continue
+            }
+            // The counts distinguish a removed "-- …" line from the next "--- file" header.
+            while index < lines.count, old > 0 || new > 0 {
+                let first = lines[index].first
+                if first == " ", old > 0, new > 0 { old -= 1; new -= 1 }
+                else if first == "-", old > 0 { old -= 1 }
+                else if first == "+", new > 0 { new -= 1 }
+                else if first != "\\" { break }
+                index += 1
+            }
+            append(lines[start])
+            let raw = lines[start..<index].joined(separator: "\n")
+            var rendered = DiffRenderer.render(raw, changeID: "", tabWidth: tabWidth,
+                                               showHunkHeaders: false, styler: styler,
+                                               dark: dark).unified.makeIterator()
+            for line in lines[(start + 1)..<index] {
+                append(line, rendered: line.hasPrefix("\\") ? nil : rendered.next())
+            }
+        }
+        return rows
     }
 
     static func render(_ raw: String, changeID: String, tabWidth: Int, showHunkHeaders: Bool = true,

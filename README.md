@@ -23,7 +23,9 @@ macOS 15 or later on Apple Silicon.
 Choose File → Open… (⌘O), drop an item onto the window or Dock icon, or use `jrev`.
 
 - **File** — read the whole file in its own window without a sidebar. This includes files with
-  uncommitted changes. Use ⇧⌘M to switch between rendered Markdown and source.
+  uncommitted changes. Use ⇧⌘M to switch between rendered Markdown and source. With syntax
+  highlighting enabled, `.diff` and `.patch` files show additions, deletions and changes
+  within lines. Line numbers and annotations refer to the patch file itself.
 - **Folder** — browse the file tree. Opening a subfolder such as `docs/` shows only that folder.
   Subfolders load as you expand them. Hidden items, packages and symbolic links are skipped.
 - **Git repository root** — review changes with the Changes, Files and History tabs. Use

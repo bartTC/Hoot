@@ -85,13 +85,13 @@ struct Preview: View {
                 ForEach(rows.indices, id: \.self) { index in
                     let row = rows[index]
                     if let header = row.header {
-                        let file = header.hasPrefix("diff ") || header.hasPrefix("--- ") || header.hasPrefix("+++ ")
+                        let file = row.isFileHeader
                         Text(verbatim: header)
                             .fontWeight(file ? .semibold : .regular)
                             .foregroundStyle(file ? .primary : .secondary)
                             .padding(.horizontal, 12).padding(.vertical, file ? 4 : 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(header.hasPrefix("@@") ? DiffStyle.hunkBG : DiffStyle.fillerBG)
+                            .background(row.headerBackground)
                     } else {
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             HStack(spacing: 0) {

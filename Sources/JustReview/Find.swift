@@ -85,7 +85,7 @@ struct FindFile {
                 if let right = row.right { add(right, rowID: row.id, column: right.change == .context ? 0 : 2) }
             }
         case (nil, .unified):
-            for row in diff.unified where row.header == nil {
+            for row in diff.unified where row.key != nil {
                 append(FindSlot(file: id, row: row.id, column: 0), row.text)
             }
         case (nil, .split):

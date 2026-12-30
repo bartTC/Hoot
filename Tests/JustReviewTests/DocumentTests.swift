@@ -197,6 +197,49 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testPatchHighlightingUsesDocumentLinesForFindCopyAndNotes() async throws {
+        _ = NSApplication.shared
+        let text = """
+        --- a/first.txt
+        +++ b/first.txt
+        @@ -9 +7 @@
+        -A red owl
+        +A green owl
+        --- a/second.txt
+        +++ b/second.txt
+        @@ -9 +7 @@
+        -Another line
+        +Replacement
+        """
+        for ext in ["diff", "PATCH"] {
+            let file = root.appendingPathComponent("Review." + ext)
+            try (text + "\n").write(to: file, atomically: true, encoding: .utf8)
+            let store = AnnotationStore.directory(for: file.path)
+            defer { try? FileManager.default.removeItem(at: store) }
+            let model = RepoModel()
+            await model.open(.file(file))
+            for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+            let diff = try XCTUnwrap(model.rendered)
+            XCTAssertEqual(diff.unified.map(\.id), Array(0..<10))
+            XCTAssertEqual(diff.unified.filter { $0.kind == .removed }.map { $0.key?.line }, [4, 9])
+            XCTAssertEqual(diff.unified.filter { $0.kind == .added }.map { $0.key?.line }, [5, 10])
+            let changed = try XCTUnwrap(diff.unified.first { $0.kind == .added })
+            XCTAssertGreaterThan(changed.text.runs.count, 1)
+            let key = try XCTUnwrap(changed.key)
+            model.lineMouseDown(LineTarget(path: file.lastPathComponent, key: key, rowID: changed.id, column: 0))
+            XCTAssertEqual(model.markedCode, "+A green owl")
+            model.beginEditing(NoteAnchor(path: file.lastPathComponent, key: key))
+            model.editorDraft.text = "Check"
+            model.saveEditing()
+            XCTAssertEqual(model.annotationsMarkdown, "## \(file.lastPathComponent):5\nCheck\n")
+            model.find.setContent([FindFile(id: file.lastPathComponent, diff: diff, layout: .unified)])
+            model.find.show()
+            model.find.query = "second.txt"
+            XCTAssertEqual(model.find.matches.map { $0.slot.row }, [5, 6])
+        }
+    }
+
+    @MainActor
     func testUnwrappedCodeOnlyScrollsSidewaysWhenItOverflows() async throws {
         _ = NSApplication.shared
         let suite = UUID().uuidString
