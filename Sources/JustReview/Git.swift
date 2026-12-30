@@ -177,20 +177,6 @@ enum Git {
     }
 }
 
-/// How many unchanged lines diffs show around each change (View → Context Lines).
-enum DiffContext {
-    static let key = "diffContextLines"
-    static let standard = 3                 // git's default
-    static let wholeFile = -1               // the whole file, in one section
-    /// The menu's choices besides the whole file.
-    static let lineChoices = [3, 5, 10, 25]
-
-    /// The current setting.
-    static var current: Int {
-        UserDefaults.standard.object(forKey: key) as? Int ?? standard
-    }
-}
-
 // MARK: - History
 
 /// One commit in the history list.

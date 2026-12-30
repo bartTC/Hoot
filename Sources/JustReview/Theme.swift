@@ -226,14 +226,16 @@ enum ThemePrefs {
     static let lightKey = "lightTheme"
     static let darkKey = "darkTheme"
 
-    static func name(dark: Bool) -> String {
-        UserDefaults.standard.string(forKey: dark ? darkKey : lightKey)
+    static func name(dark: Bool, preferences: UserDefaults = .standard) -> String {
+        preferences.string(forKey: dark ? darkKey : lightKey)
             ?? (dark ? ThemeStore.defaultDark : ThemeStore.defaultLight)
     }
 
+    #if !QUICKLOOK
     @MainActor static var systemIsDark: Bool {
         NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
+    #endif
 }
 
 /// The app's appearance (Settings → Appearance): follow the system, or force light or dark.
@@ -255,6 +257,7 @@ enum AppAppearance: String, CaseIterable {
         UserDefaults.standard.string(forKey: key).flatMap(AppAppearance.init) ?? .system
     }
 
+    #if !QUICKLOOK
     @MainActor func apply() {
         NSApp.appearance = switch self {
         case .system: nil
@@ -262,6 +265,7 @@ enum AppAppearance: String, CaseIterable {
         case .dark: NSAppearance(named: .darkAqua)
         }
     }
+    #endif
 }
 
 // MARK: - Colors

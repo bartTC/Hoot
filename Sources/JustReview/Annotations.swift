@@ -81,26 +81,6 @@ struct Annotation: Identifiable, Codable, Hashable {
     }
 }
 
-extension LineKey {
-    /// Removed lines are numbered in the old file; added and unchanged lines in the new one.
-    var isOldSide: Bool { side == .removed }
-}
-
-extension Dictionary where Key == LineKey, Value == String {
-    /// Text of a line of a diff: removed lines by old number, others by new number.
-    func text(line: Int, oldSide: Bool) -> String? {
-        oldSide ? self[LineKey(side: .removed, line: line)]
-            : self[LineKey(side: .added, line: line)] ?? self[LineKey(side: .context, line: line)]
-    }
-
-    /// The line with this number on a side, whichever kind it is now (added or unchanged).
-    func key(line: Int, oldSide: Bool) -> LineKey? {
-        [RowKind.removed, .added, .context]
-            .map { LineKey(side: $0, line: line) }
-            .first { $0.isOldSide == oldSide && self[$0] != nil }
-    }
-}
-
 struct ScrollRequest: Equatable {
     let path: String
     let key: LineKey?

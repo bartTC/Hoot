@@ -2,6 +2,48 @@ import AppKit
 import SwiftUI
 import Syntax
 
+enum DiffMode: String, CaseIterable {
+    case split, unified
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// How many unchanged lines diffs show around each change (View → Context Lines).
+enum DiffContext {
+    static let key = "diffContextLines"
+    static let standard = 3                 // git's default
+    static let wholeFile = -1               // the whole file, in one section
+    /// The menu's choices besides the whole file.
+    static let lineChoices = [3, 5, 10, 25]
+
+    /// The current setting.
+    static var current: Int {
+        UserDefaults.standard.object(forKey: key) as? Int ?? standard
+    }
+}
+
+extension LineKey {
+    /// Removed lines are numbered in the old file; added and unchanged lines in the new one.
+    var isOldSide: Bool { side == .removed }
+}
+
+extension Dictionary where Key == LineKey, Value == String {
+    /// Text of a line of a diff: removed lines by old number, others by new number.
+    func text(line: Int, oldSide: Bool) -> String? {
+        oldSide ? self[LineKey(side: .removed, line: line)]
+            : self[LineKey(side: .added, line: line)] ?? self[LineKey(side: .context, line: line)]
+    }
+
+    /// The line with this number on a side, whichever kind it is now (added or unchanged).
+    func key(line: Int, oldSide: Bool) -> LineKey? {
+        [RowKind.removed, .added, .context]
+            .map { LineKey(side: $0, line: line) }
+            .first { $0.isOldSide == oldSide && self[$0] != nil }
+    }
+}
+
 // MARK: - Parsed diff
 
 struct DiffLine {

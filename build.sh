@@ -17,12 +17,14 @@ fi
 BUILD="${BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 
 swift build -c release --product JustReview
-BIN="$(swift build -c release --show-bin-path)/JustReview"
+# Only the embedded executable needs the extension entry point, not the XCTest bundle.
+swift build -c release --product JustReviewQuickLook -Xlinker -e -Xlinker _NSExtensionMain -Xlinker -application_extension
+BIN="$(swift build -c release --show-bin-path)"
 
 APP=build/JustReview.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/JustReview"
+cp "$BIN/JustReview" "$APP/Contents/MacOS/JustReview"
 cp jrev "$APP/Contents/Resources/jrev"   # shell launcher, linked by "Install Command Line Tool…"
 cp -R Resources/queries "$APP/Contents/Resources/queries"   # tree-sitter highlight queries
 cp -R Resources/themes "$APP/Contents/Resources/themes"     # Helix syntax themes
@@ -76,10 +78,48 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+PREVIEW="$APP/Contents/PlugIns/JustReviewQuickLook.appex"
+mkdir -p "$PREVIEW/Contents/MacOS" "$PREVIEW/Contents/Resources"
+cp "$BIN/JustReviewQuickLook" "$PREVIEW/Contents/MacOS/"
+cp -R Resources/queries Resources/themes "$PREVIEW/Contents/Resources/"
+cat > "$PREVIEW/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>JustReview Quick Look</string>
+    <key>CFBundleDisplayName</key><string>JustReview</string>
+    <key>CFBundleIdentifier</key><string>house.elephant.justreview.QuickLook</string>
+    <key>CFBundleExecutable</key><string>JustReviewQuickLook</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleVersion</key><string>$BUILD</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.quicklook.preview</string>
+        <key>NSExtensionPrincipalClass</key><string>JustReviewPreviewController</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <key>QLIsDataBasedPreview</key><false/>
+            <key>QLSupportsSearchableItems</key><false/>
+            <key>QLSupportedContentTypes</key>
+            <array>
+                <string>net.daringfireball.markdown</string>
+                <string>public.markdown</string>
+                <string>public.patch-file</string>
+            </array>
+        </dict>
+    </dict>
+</dict>
+</plist>
+PLIST
+
+sign=(--force --sign -)
 if [ -n "${SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
-    codesign --verify --strict --verbose=2 "$APP"
-else
-    codesign --force --sign - "$APP" >/dev/null
+    sign=(--force --options runtime --timestamp --sign "$SIGN_IDENTITY")
 fi
+codesign "${sign[@]}" --entitlements QuickLook/Preview.entitlements "$PREVIEW"
+codesign "${sign[@]}" "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
 echo "Built $APP ($VERSION, build $BUILD)"

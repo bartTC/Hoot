@@ -33,6 +33,16 @@ Search, annotations and live updates work in all three views. Annotations belong
 you opened. A directly opened file keeps its own notes, separate from reviews of its parent
 folder or repository. A window opened with ⌥-click shares the sidebar’s notes.
 
+## Quick Look
+
+Select a file in Finder and press Space. JustReview renders Markdown (`.md`, `.markdown`)
+and shows unified diffs (`.diff`, `.patch`) with additions, deletions and changes within
+lines highlighted. The preview uses your JustReview fonts, line spacing, bundled theme and
+line number setting, even when the app is closed.
+
+Quick Look reads only the selected document. Images in Markdown appear as their alt text or
+path. For files over 400 KB, the preview shows the first 400 KB as plain text.
+
 ## Features
 
 - **Everything that changed:** staged, unstaged and untracked files, shown as a tree.

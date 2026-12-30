@@ -8,6 +8,8 @@ All notable changes to JustReview. The format follows
 
 ### Added
 
+- Press Space in Finder to preview rendered Markdown (`.md`, `.markdown`) and highlighted
+  patches (`.diff`, `.patch`) with JustReview’s fonts and line number setting.
 - View → Show Line Numbers toggles line numbers in all windows, including rendered Markdown.
   JustReview remembers the choice when you reopen the app.
 - Open a file or folder with ⌘O, Finder, drag and drop or `jrev`. A file opens in its own

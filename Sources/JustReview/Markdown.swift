@@ -313,6 +313,18 @@ enum MarkdownRenderer {
         var hasLines: Bool { first <= last }
     }
 
+    /// One document without a synthetic Git diff or a second set of side-by-side rows.
+    static func preview(_ text: String, style: Style) -> [MarkdownRow]? {
+        guard text.utf8.count <= maxBytes, let blocks = blocks(of: text, style: style) else { return nil }
+        let contents = joinedEdges(blocks.map(\.content))
+        return blocks.enumerated().map { index, block in
+            MarkdownRow(id: index, change: .context, isOld: false, lines: block.lines,
+                        noteLines: block.lines, key: nil, endLine: nil, content: contents[index],
+                        source: block.source, quoteDepth: block.quoteDepth,
+                        listDepth: block.listDepth, marker: block.marker)
+        }
+    }
+
     /// The file's blocks in order, or nil when it can't be parsed.
     fileprivate static func blocks(of raw: String, style: Style) -> [Block]? {
         let text = raw.replacingOccurrences(of: "\r\n", with: "\n")

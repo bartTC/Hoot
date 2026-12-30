@@ -3,10 +3,6 @@ import Combine
 import SwiftUI
 import Syntax
 
-enum DiffMode: String, CaseIterable {
-    case split, unified
-}
-
 /// A "next/previous change" request (each request is distinct, so repeats trigger again).
 struct ChangeJump: Equatable {
     enum Anchor { case first, last }
@@ -52,10 +48,6 @@ struct RenderedCommit {
     let subject: String
     let body: String
     let files: [CommitFile]
-}
-
-extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 @MainActor

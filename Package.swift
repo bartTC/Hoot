@@ -38,9 +38,22 @@ let package = Package(
             path: "Sources/JustReview",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // The extension compiles the same rendering sources (relative links under Shared),
+        // without the app's window management, Git operations or annotation store.
+        .executableTarget(
+            name: "JustReviewQuickLook",
+            dependencies: ["Syntax"],
+            path: "Sources/QuickLook",
+            swiftSettings: [.swiftLanguageMode(.v5), .define("QUICKLOOK"), .unsafeFlags(["-application-extension"])]
+        ),
         .testTarget(
             name: "JustReviewTests",
             dependencies: ["JustReview"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .testTarget(
+            name: "QuickLookTests",
+            dependencies: ["JustReviewQuickLook"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         /// Tree-sitter based syntax highlighting (UI-independent).
