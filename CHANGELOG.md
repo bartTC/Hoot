@@ -24,10 +24,12 @@ All notable changes to JustReview. The format follows
 
 ### Changed
 
+- On macOS 26 and later, windows use the native glass toolbar and sidebar.
 - A night owl with a red minus and a green plus for eyes replaces the three stars on the app icon.
 
 ### Fixed
 
+- Scrolling a standalone document no longer draws sharp text over the toolbar title.
 - The View menu now has a single separator below Refresh.
 
 ## [1.7.0] - 2026-12-29

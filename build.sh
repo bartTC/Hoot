@@ -16,7 +16,11 @@ if [ -z "${VERSION:-}" ]; then
 fi
 BUILD="${BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 
-swift build -c release --product JustReview
+# Keep the deployment target separate from the SDK version. AppKit uses the latter
+# to select the native toolbar and scroll edge appearance on macOS 26 and later.
+sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
+swift build -c release --product JustReview \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk_version"
 # Only the embedded executable needs the extension entry point, not the XCTest bundle.
 swift build -c release --product JustReviewQuickLook -Xlinker -e -Xlinker _NSExtensionMain -Xlinker -application_extension
 BIN="$(swift build -c release --show-bin-path)"

@@ -32,8 +32,6 @@ struct ContentView: View {
     private var diffView: some View {
         let inHistory = model.isRepository && showsChrome && model.sidebarTab == .history
         return VStack(spacing: 0) {
-            // The find bar (⌘F), above whatever the diff area shows. A file shown alone starts
-            // with its name, with no line above it.
             FindBar(find: model.find, escCloses: model.editing == nil,
                     divider: !inHistory && !allChangesWanted)
             if inHistory {
@@ -145,9 +143,7 @@ struct ContentView: View {
                 }
             }
         }
-        // The toolbar's tinted detail section doesn't line up with the split view's divider
-        // on recent macOS; hiding the toolbar background removes the misaligned edge.
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .modifier(DocumentToolbar())
         // The window title names the file (Window menu, Mission Control) but isn't drawn in the
         // toolbar; the toolbar shows the repository and its branch instead.
         .navigationTitle(windowTitle)
@@ -169,6 +165,17 @@ struct ContentView: View {
             Task { await model.refresh() }
         }
         .onChange(of: allChangesWanted, initial: true) { model.setShowsAllChanges(allChangesWanted) }
+    }
+}
+
+private struct DocumentToolbar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            // Let AppKit blur the document as it passes behind the toolbar.
+            content.scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        }
     }
 }
 
@@ -425,6 +432,9 @@ struct DiffDetailView: View {
             VStack(spacing: 0) {
                 if showsFileList || model.isRepository {
                     header(change)
+                    Divider()
+                } else if #unavailable(macOS 26) {
+                    // Older systems have no scroll edge effect to protect the title.
                     Divider()
                 }
                 fileNote(change)
