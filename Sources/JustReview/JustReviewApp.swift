@@ -27,7 +27,7 @@ struct JustReviewApp: App {
         WindowGroup("JustReview", id: "repo", for: RepoTab.self) { $tab in
             RepoWindow(tab: $tab)
         }
-        // Don't bring back old (often empty) windows on launch; jrev decides what to show.
+        // Don't bring back old (often empty) windows on launch; hoot decides what to show.
         .restorationBehavior(.disabled)
         .defaultSize(width: 900, height: 700)
         .commands { AppCommands() }

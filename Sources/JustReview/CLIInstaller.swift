@@ -1,12 +1,12 @@
 import AppKit
 
-/// "Install Command Line Tool…": symlinks /usr/local/bin/jrev to the launcher script
-/// bundled in JustReview.app, so `jrev [path]` works from any shell.
+/// "Install Command Line Tool…": symlinks /usr/local/bin/hoot to the launcher script
+/// bundled in JustReview.app, so `hoot [path]` works from any shell.
 enum CLIInstaller {
-    static let linkPath = "/usr/local/bin/jrev"
+    static let linkPath = "/usr/local/bin/hoot"
 
     static func install() {
-        guard let script = Bundle.main.url(forResource: "jrev", withExtension: nil)?.path else {
+        guard let script = Bundle.main.url(forResource: "hoot", withExtension: nil)?.path else {
             alert("Command line tool not found",
                   "Run JustReview.app built with ./build.sh to install the command line tool.")
             return
@@ -40,7 +40,7 @@ enum CLIInstaller {
             }
         }
         alert("Command line tool installed",
-              "Run “jrev” to open the current folder, or “jrev <path>” to open a file or folder.")
+              "Run “hoot” to open the current folder, or “hoot <path>” to open a file or folder.")
     }
 
     private static func quoted(_ s: String) -> String {

@@ -29,7 +29,7 @@ final class WindowHandle: ObservableObject {
     var adopt: (RepoTab) -> Void = { _ in }
 }
 
-/// Routes requests from jrev, Finder, the Dock, ⌘O and drag & drop.
+/// Routes requests from hoot, Finder, the Dock, ⌘O and drag & drop.
 @MainActor
 final class WindowRouter {
     static let shared = WindowRouter()
@@ -55,7 +55,7 @@ final class WindowRouter {
     func register(_ handle: WindowHandle, openWindow: OpenWindowAction) {
         if !handles.contains(where: { $0 === handle }) { handles.append(handle) }
         self.openWindow = openWindow
-        // Requests that arrived before any window existed (cold launch via `jrev`).
+        // Requests that arrived before any window existed (cold launch via `hoot`).
         let queued = pending
         pending = []
         for (url, preferred) in queued { open(url, preferring: preferred ?? handle) }
@@ -264,7 +264,7 @@ struct RepoWindow: View {
                     WindowRouter.shared.windowBecameKey(handle)
                 }
             }
-            // Items opened from outside (jrev, Finder, Dock) are
+            // Items opened from outside (hoot, Finder, Dock) are
             // delivered to an existing window instead of spawning one; SwiftUI only creates a
             // window when none exists. The router then focuses/reuses/opens the right window.
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
