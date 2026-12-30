@@ -257,17 +257,26 @@ final class MarkdownTable: @unchecked Sendable {
     }
 }
 
+/// Observe the same reading preferences in Hoot and Quick Look, using each view's defaults store.
+struct MarkdownColumn: DynamicProperty {
+    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidth = false
+    @AppStorage(FontPrefs.markdownSize) private var size = FontPrefs.defaultMarkdownSize
+    @AppStorage(FontPrefs.markdownWidthFactor) private var factor = FontPrefs.defaultMarkdownWidthFactor
+
+    var limit: CGFloat {
+        fullWidth ? .infinity : FontPrefs.readingWidth(size: size, factor: factor)
+    }
+}
+
 enum MarkdownRenderer {
     static let key = "renderMarkdown"
     /// Larger files are shown as source.
     static let maxBytes = 400_000
     static let fullWidthKey = "fullWidthMarkdown"
-    static let readableWidth: CGFloat = 760
 
     /// The app and Quick Look share the column choice, but have different margins.
-    static func columnWidth(available: CGFloat, fullWidth: Bool) -> CGFloat {
-        let width = max(120, available)
-        return fullWidth ? width : min(readableWidth, width)
+    static func columnWidth(available: CGFloat, limit: CGFloat) -> CGFloat {
+        min(max(120, available), limit)
     }
 
     /// View → Render Markdown.

@@ -62,8 +62,10 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
 - **All changes on one page:** Show All Changes (⇧⌘A) lists every file's changes one after
   another, for an overview of a small change that touches several files.
 - **Markdown width** — choose View → Full-Width Markdown or click the horizontal arrows in
-  the toolbar while reading a Markdown file. Turn it off to return to the default reading
-  column. Hoot remembers your choice across windows and in Quick Look.
+  the toolbar while reading a Markdown file. Turn it off to return to the centered reading
+  column. Its maximum width is 40 times the Markdown font size by default (520 pt at 13 pt).
+  Adjust the multiplier from 30 to 60 in Settings → Fonts → Markdown → Reading width.
+  Quick Look uses the same settings. Markdown source stays left-aligned.
 - **Markdown properties** — Hoot and Quick Look display YAML front matter above the text.
   Text values support inline Markdown. Lists appear as chips and booleans as read-only
   checkboxes. Changed front matter and unsupported YAML stay visible as source.

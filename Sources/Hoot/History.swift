@@ -107,7 +107,7 @@ struct CommitDetailView: View {
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
-    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
+    private var markdownColumn = MarkdownColumn()
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -207,9 +207,8 @@ struct CommitDetailView: View {
                     .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
                                    column: column, theme: theme, lineMode: lineMode)
                     .environment(\.diffAnnotatable, false)
-                    .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
-                        in: viewport.size.width, gutter: gutter, layout: mode, blame: nil,
-                        fullWidth: fullWidthMarkdown))
+                    .markdownLayout(in: viewport.size.width, gutter: gutter, layout: mode,
+                                    blame: nil, limit: markdownColumn.limit)
                     .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
                                           viewportWidth: viewport.size.width))
                 }

@@ -406,7 +406,7 @@ struct DiffDetailView: View {
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
-    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
+    private var markdownColumn = MarkdownColumn()
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
@@ -622,9 +622,8 @@ struct DiffDetailView: View {
                                    theme: theme, lineMode: lineMode)
                     .environment(\.diffBlameWidth, blameWidth)
                     .environment(\.diffBlameOpensCommit, showsFileList)
-                    .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
-                        in: viewport.size.width, gutter: gutter, layout: layout, blame: nil,
-                        fullWidth: fullWidthMarkdown))
+                    .markdownLayout(in: viewport.size.width, gutter: gutter, layout: layout,
+                                    blame: nil, limit: markdownColumn.limit)
                     .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
                                           viewportWidth: viewport.size.width))
                 }

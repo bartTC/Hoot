@@ -110,6 +110,37 @@ final class PreviewTests: XCTestCase {
     }
 
     @MainActor
+    func testReadingColumnTracksSharedPreferences() throws {
+        struct Column: View {
+            var column = MarkdownColumn()
+            var body: some View {
+                Color.clear.frame(width: MarkdownRenderer.columnWidth(available: 1000, limit: column.limit), height: 10)
+            }
+        }
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let host = NSHostingView(rootView: Column().defaultAppStorage(prefs))
+        func check(_ expected: CGFloat) {
+            let deadline = Date().addingTimeInterval(1)
+            while host.fittingSize.width != expected && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            XCTAssertEqual(host.fittingSize.width, expected)
+        }
+        check(520)
+        prefs.set(16.0, forKey: FontPrefs.markdownSize)
+        check(640)
+        prefs.set(60.0, forKey: FontPrefs.markdownWidthFactor)
+        check(960)
+        prefs.set(true, forKey: MarkdownRenderer.fullWidthKey)
+        check(1000)
+        prefs.set(30.0, forKey: FontPrefs.markdownWidthFactor)
+        prefs.set(false, forKey: MarkdownRenderer.fullWidthKey)
+        check(480)
+    }
+
+    @MainActor
     func testMarkdownScrollsAcrossTheWholeWindow() throws {
         _ = NSApplication.shared
         let text = String(repeating: "A paragraph.\n\n", count: 60)

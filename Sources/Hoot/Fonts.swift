@@ -12,12 +12,20 @@ enum FontPrefs {
     static let markdownFamily = "markdownFontFamily"
     static let markdownSize = "markdownFontSize"
     static let markdownLineHeight = "markdownLineHeight"
+    static let markdownWidthFactor = "markdownWidthFactor"
     static let defaultMarkdownSize = 13.0
+    static let defaultMarkdownWidthFactor = 40.0
+    static let markdownWidthRange = 30.0...60.0
     // At 13 pt the system font already occupies about 16 pt. Add ~3 pt between lines.
     static let defaultMarkdownLineHeight = 1.2
     /// Code in rendered Markdown, relative to the text around it: a monospaced font looks
     /// larger than a text font of the same size.
     static let markdownCodeScale = 0.92
+
+    /// The reading column scales with the body font, independently of line spacing.
+    static func readingWidth(size: Double, factor: Double) -> CGFloat {
+        size * min(max(factor, markdownWidthRange.lowerBound), markdownWidthRange.upperBound)
+    }
 
     static let lineHeight = "diffLineHeight"
     static let defaultLineHeight = 1.0

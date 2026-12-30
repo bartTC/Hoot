@@ -116,7 +116,6 @@ struct MarkdownRowPlace {
 /// text of the file.
 struct MarkdownFoldView: View {
     @ObservedObject var model: RepoModel
-    @Environment(\.diffBlameWidth) private var blameWidth
     /// How far down the scroll view the row is (0: at its top, 1: at its bottom). Not state:
     /// it changes with every scroll, and nothing is drawn from it.
     @StateObject private var place = Unpublished<CGFloat>(0)
@@ -152,7 +151,7 @@ struct MarkdownFoldView: View {
             }
             .foregroundStyle(hovered ? .primary : .secondary)
             // Where the blocks' text starts: after the line number and the marker.
-            .padding(.leading, (blameWidth ?? 0) + gutter + MarkdownCell.markerWidth + 14)
+            .padding(.leading, gutter + MarkdownCell.markerWidth + 14)
             .padding(.trailing, 16)
             // The room above and below is part of what can be clicked.
             .padding(.vertical, 26)
@@ -160,6 +159,7 @@ struct MarkdownFoldView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(MarkdownReadingColumn())
         .onHover { hovered = $0 }
         .pointerStyle(.link)
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -180,26 +180,47 @@ private final class Unpublished<T>: ObservableObject {
 // MARK: - Rows
 
 extension EnvironmentValues {
-    /// How wide the content of a rendered Markdown block may be (see
-    /// `MarkdownRenderer.contentWidth`).
-    var markdownWidth: CGFloat {
-        get { self[MarkdownWidthKey.self] }
-        set { self[MarkdownWidthKey.self] = newValue }
+    @Entry var markdownWidth: CGFloat = FontPrefs.defaultMarkdownSize * FontPrefs.defaultMarkdownWidthFactor
+    @Entry var markdownRowWidth: CGFloat = .infinity
+}
+
+extension View {
+    /// Center the whole row, including its line numbers and both sides of a split diff.
+    func markdownLayout(in width: CGFloat, gutter: CGFloat, layout: DiffMode, blame: CGFloat?,
+                        limit: CGFloat) -> some View {
+        let measure = MarkdownRenderer.contentWidth(in: width, gutter: gutter, layout: layout,
+                                                    blame: blame, limit: limit)
+        let side = measure + gutter + MarkdownCell.markerWidth + MarkdownCell.margins
+        let row = layout == .split ? 2 * side + 1 : side
+        return environment(\.markdownWidth, measure)
+            .environment(\.markdownRowWidth, limit.isFinite ? row : .infinity)
     }
 }
 
-private struct MarkdownWidthKey: EnvironmentKey {
-    static let defaultValue = MarkdownRenderer.readableWidth
+private struct MarkdownReadingColumn: ViewModifier {
+    @Environment(\.markdownRowWidth) private var rowWidth
+    @Environment(\.diffBlameWidth) private var blameWidth
+    @Environment(\.diffViewportWidth) private var viewportWidth
+
+    func body(content: Content) -> some View {
+        // A long, unwrapped code line in another file can make the page wider than the viewport.
+        let available = rowWidth.isFinite ? viewportWidth.map { max(0, $0 - (blameWidth ?? 0)) } : nil
+        content
+            .frame(maxWidth: rowWidth, alignment: .leading)
+            .frame(maxWidth: available ?? .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .besideBlameColumn(blameWidth)
+    }
 }
 
 extension MarkdownRenderer {
     /// Fit the column to one side of the diff, excluding its gutter, marker and margins.
     static func contentWidth(in width: CGFloat, gutter: CGFloat, layout: DiffMode, blame: CGFloat?,
-                             fullWidth: Bool) -> CGFloat {
+                             limit: CGFloat) -> CGFloat {
         let area = width - (blame ?? 0)
         let side = layout == .split ? (area - 1) / 2 : area
         let available = side - gutter - MarkdownCell.markerWidth - MarkdownCell.margins
-        return columnWidth(available: available, fullWidth: fullWidth)
+        return columnWidth(available: available, limit: limit)
     }
 }
 
@@ -208,7 +229,6 @@ extension MarkdownRenderer {
 struct MarkdownRowView: View {
     @ObservedObject var model: RepoModel
     @Environment(\.diffAnnotatable) private var annotatable
-    @Environment(\.diffBlameWidth) private var blameWidth
     let path: String
     let row: MarkdownRow
     let gutter: CGFloat
@@ -221,8 +241,7 @@ struct MarkdownRowView: View {
                 MarkdownNoteItem(model: model, item: $0, gutter: gutter)
             }
         }
-        // Where other files have a blame column (the page of all changes), keep in line with them.
-        .besideBlameColumn(blameWidth)
+        .modifier(MarkdownReadingColumn())
     }
 }
 
@@ -231,7 +250,6 @@ struct MarkdownRowView: View {
 struct MarkdownSplitRowView: View {
     @ObservedObject var model: RepoModel
     @Environment(\.diffAnnotatable) private var annotatable
-    @Environment(\.diffBlameWidth) private var blameWidth
     let path: String
     let row: MarkdownSplitRow
     let gutter: CGFloat
@@ -249,7 +267,7 @@ struct MarkdownSplitRowView: View {
 
             if annotatable { notes }
         }
-        .besideBlameColumn(blameWidth)
+        .modifier(MarkdownReadingColumn())
     }
 
     @ViewBuilder

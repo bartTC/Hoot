@@ -17,8 +17,9 @@ All notable changes to Hoot. The format follows
   Edit → Copy All Annotations (⇧⌘C) also works when the bar is hidden.
 - File and folder windows include the Annotations bar. In a separate file window,
   the list, Copy and Clear All apply only to the current file.
-- Switch between a readable column and full-width Markdown in the toolbar or with
-  View → Full-Width Markdown. Quick Look follows the same choice.
+- Switch between a centered reading column and full-width Markdown in the toolbar or with
+  View → Full-Width Markdown. The column scales with the font size. Adjust its width in
+  Settings → Fonts → Markdown. Quick Look follows the same settings.
 - Render YAML front matter as properties in Markdown and Quick Look, with
   tags, checkboxes and inline formatting. Edited front matter keeps its line-by-line diff.
 - Press Space in Finder to preview rendered Markdown (`.md`, `.markdown`) and highlighted

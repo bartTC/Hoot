@@ -113,12 +113,14 @@ private struct FontSettings: View {
     @AppStorage(FontPrefs.markdownFamily) private var markdownFamily = ""
     @AppStorage(FontPrefs.markdownSize) private var markdownSize = FontPrefs.defaultMarkdownSize
     @AppStorage(FontPrefs.markdownLineHeight) private var markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
+    @AppStorage(FontPrefs.markdownWidthFactor) private var widthFactor = FontPrefs.defaultMarkdownWidthFactor
 
     var body: some View {
         SettingsPane {
             markdownFamily = ""
             markdownSize = FontPrefs.defaultMarkdownSize
             markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
+            widthFactor = FontPrefs.defaultMarkdownWidthFactor
             listFamily = ""
             listSize = FontPrefs.defaultListSize
             diffFamily = ""
@@ -152,6 +154,18 @@ private struct FontSettings: View {
                 Stepper(value: $markdownLineHeight, in: 1.0...2.0, step: 0.05) {
                     Text("Line height: \(markdownLineHeight, format: .number.precision(.fractionLength(2)))×")
                 }
+                LabeledContent("Reading width") {
+                    let width = FontPrefs.readingWidth(size: markdownSize, factor: widthFactor)
+                    Slider(value: $widthFactor, in: FontPrefs.markdownWidthRange, step: 1) {
+                        Text("Reading width")
+                    }
+                    .labelsHidden()
+                    .frame(width: 150)
+                    .accessibilityValue("\(Int(widthFactor)) times the font size, \(Int(width)) points")
+                    Text("\(Int(widthFactor))× · \(Int(width)) pt")
+                        .monospacedDigit()
+                        .frame(width: 108, alignment: .trailing)
+                }
                 Text("Rendered text, set in this font.\nA second line shows the line height.")
                     .font(Font(FontPrefs.markdownFont(family: markdownFamily, size: markdownSize) as CTFont))
                     .lineSpacing((markdownLineHeight - 1) * markdownSize)
@@ -159,7 +173,7 @@ private struct FontSettings: View {
             } header: {
                 Text("Markdown")
             } footer: {
-                Text("The text of rendered Markdown files. Code in them is set in the diff font.")
+                Text("Reading width scales with the font size unless Full-Width Markdown is on. Code uses the diff font.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

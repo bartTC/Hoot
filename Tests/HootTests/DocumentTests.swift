@@ -146,8 +146,8 @@ final class DocumentTests: XCTestCase {
             XCTAssertEqual(view.fittingSize.width, 2 * width + 16)
         }
         for layout in DiffMode.allCases {
-            let wider = MarkdownRenderer.contentWidth(in: 600, gutter: hidden, layout: layout, blame: 80, fullWidth: false)
-            let narrower = MarkdownRenderer.contentWidth(in: 600, gutter: visible, layout: layout, blame: 80, fullWidth: false)
+            let wider = MarkdownRenderer.contentWidth(in: 600, gutter: hidden, layout: layout, blame: 80, limit: 520)
+            let narrower = MarkdownRenderer.contentWidth(in: 600, gutter: visible, layout: layout, blame: 80, limit: 520)
             XCTAssertEqual(wider - narrower, visible)
         }
     }
@@ -175,14 +175,72 @@ final class DocumentTests: XCTestCase {
 
     func testMarkdownWidthFitsTheAvailableColumn() {
         for layout in DiffMode.allCases {
-            func width(_ side: CGFloat, full: Bool) -> CGFloat {
+            func width(_ side: CGFloat, limit: CGFloat) -> CGFloat {
                 let viewport = (layout == .split ? 2 * side + 1 : side) + 80
                 return MarkdownRenderer.contentWidth(in: viewport, gutter: 40, layout: layout,
-                                                     blame: 80, fullWidth: full)
+                                                     blame: 80, limit: limit)
             }
-            XCTAssertEqual(width(1200, full: false), 760)
-            XCTAssertEqual(width(1200, full: true), 1200 - 40 - 16 - 30)
-            XCTAssertEqual(width(500, full: false), width(500, full: true))
+            let standard = FontPrefs.readingWidth(size: FontPrefs.defaultMarkdownSize,
+                                                  factor: FontPrefs.defaultMarkdownWidthFactor)
+            XCTAssertEqual(width(1200, limit: standard), 520)
+            XCTAssertEqual(width(1200, limit: FontPrefs.readingWidth(size: 16, factor: 40)), 640)
+            XCTAssertEqual(width(1200, limit: FontPrefs.readingWidth(size: 16, factor: 50)), 800)
+            XCTAssertEqual(width(1200, limit: .infinity), 1200 - 40 - 16 - 30)
+            XCTAssertEqual(width(500, limit: standard), width(500, limit: .infinity))
+        }
+    }
+
+    @MainActor
+    func testOnlyRenderedMarkdownCentersInTheViewport() async throws {
+        _ = NSApplication.shared
+        let diff = DiffRenderer.render("@@ -1 +1 @@\n # Title\n", changeID: "test",
+                                       tabWidth: 4, showHunkHeaders: false)
+        let document = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: nil, new: "# Title",
+                                                               style: .init(tabWidth: 4, dark: false)))
+        let row = try XCTUnwrap(document.rows.first)
+        let split = try XCTUnwrap(document.split.first)
+        let source = try XCTUnwrap(diff.unified.first)
+        let gutter: CGFloat = 40
+        let limit = FontPrefs.readingWidth(size: 16, factor: 40)
+        let side = limit + gutter + 16 + 30
+        let cases: [(viewport: CGFloat, page: CGFloat, mode: DiffMode, fullWidth: Bool)] = [
+            (1200, 1200, .unified, false),
+            (1200, 1200, .unified, true),
+            (600, 600, .unified, false),
+            (1200, 2400, .unified, false),
+            (1200, 2400, .unified, true),
+            (2001, 2001, .split, false),
+        ]
+        for (width, page, mode, full) in cases {
+            let model = RepoModel()
+            let host = NSHostingView(rootView: VStack(alignment: .leading, spacing: 0) {
+                if mode == .split {
+                    MarkdownSplitRowView(model: model, path: "README.md", row: split, gutter: gutter)
+                } else {
+                    MarkdownRowView(model: model, path: "README.md", row: row, gutter: gutter)
+                }
+                UnifiedRowView(model: model, path: "source", row: source, gutter: gutter)
+            }
+            .frame(width: page, alignment: .leading)
+            .coordinateSpace(.named(DiffLines.space))
+            .markdownLayout(in: width, gutter: gutter, layout: mode, blame: nil, limit: full ? .infinity : limit)
+            .environment(\.diffViewportWidth, page > width ? width : nil))
+            host.sizingOptions = []
+            host.setFrameSize(NSSize(width: page, height: 300))
+            for _ in 0..<50 where model.lineFrames.count < (mode == .split ? 3 : 2) {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            func frame(_ path: String, _ column: Int) throws -> CGRect {
+                try XCTUnwrap(model.lineFrames[LineSlot(path: path, rowID: 0, column: column)]?.frame)
+            }
+            let bounds = try mode == .split
+                ? frame("README.md", 1).union(frame("README.md", 2))
+                : frame("README.md", 0)
+            let readingWidth = mode == .split ? 2 * side + 1 : side
+            XCTAssertEqual(bounds.midX, (full ? page : width) / 2, accuracy: 1)
+            XCTAssertEqual(bounds.width, full ? page : min(width, readingWidth), accuracy: 1)
+            XCTAssertEqual(try frame("source", 0).minX, 0, accuracy: 1)
         }
     }
 

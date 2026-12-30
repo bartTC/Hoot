@@ -5,7 +5,7 @@ struct Preview: View {
     let theme: SyntaxTheme
 
     @AppStorage("showLineNumbers") private var numbers = true
-    @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidthMarkdown = false
+    private var markdownColumn = MarkdownColumn()
     @AppStorage("wrapLines") private var wrap = true
     @AppStorage(FontPrefs.diffFamily) private var family = ""
     @AppStorage(FontPrefs.diffSize) private var size = FontPrefs.defaultDiffSize
@@ -48,7 +48,7 @@ struct Preview: View {
 
     private func markdown(_ rows: [MarkdownRow], width: CGFloat) -> some View {
         let column = gutter(rows.last?.lines.upperBound ?? 1)
-        let measure = MarkdownRenderer.columnWidth(available: width - column - 48, fullWidth: fullWidthMarkdown)
+        let measure = MarkdownRenderer.columnWidth(available: width - column - 48, limit: markdownColumn.limit)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
