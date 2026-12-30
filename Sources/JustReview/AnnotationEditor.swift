@@ -325,6 +325,7 @@ private struct NoteTextView: NSViewRepresentable {
 struct InlineAnnotationEditor: View {
     @ObservedObject var model: RepoModel
     @ObservedObject var draft: EditorDraft
+    @Environment(\.diffViewportWidth) private var viewportWidth
     let indent: CGFloat
 
     init(model: RepoModel, indent: CGFloat) {
@@ -366,11 +367,11 @@ struct InlineAnnotationEditor: View {
             }
             .font(.body)
             .foregroundStyle(.primary) // not the syntax theme's text color
-            // Not as wide as long unwrapped lines: the buttons stay in view.
-            .frame(maxWidth: 640, alignment: .leading)
             .padding(.leading, indent)
             .padding(.trailing, 12)
             .padding(.vertical, 16)
+            // Fill the visible editor area and keep controls reachable beside long lines.
+            .frame(maxWidth: viewportWidth ?? .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(UnfoldedPanel())
             .background(EditorPanelFrame(draft: draft))

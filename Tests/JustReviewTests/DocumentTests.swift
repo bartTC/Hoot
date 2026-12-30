@@ -353,7 +353,7 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
-    func testDetachedFileShowsItsOwnNotes() async throws {
+    func testDetachedFileShowsItsOwnNotesAndFullWidthEditor() async throws {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Short.swift")
         try String(repeating: "let x = 1\n", count: 60).write(to: file, atomically: true, encoding: .utf8)
@@ -362,12 +362,33 @@ final class DocumentTests: XCTestCase {
         let model = RepoModel()
         await model.open(.folder(root), select: file.lastPathComponent)
         for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(false, forKey: "wrapLines")
+        prefs.set(true, forKey: "annotationsCollapsed")
+        let host = NSHostingView(rootView: ContentView(model: model, handle: WindowHandle(), showsChrome: false)
+            .defaultAppStorage(prefs))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
         XCTAssertTrue(model.hasAnnotationsPane)
         let other = Annotation(path: "Other.swift", text: "Other file")
         model.annotations = [other]
         XCTAssertTrue(model.paneAnnotations.isEmpty)
         let anchor = NoteAnchor(path: file.lastPathComponent, key: LineKey(side: .context, line: 1))
         model.beginEditing(anchor)
+        for _ in 0..<50 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+            if (model.editorDraft.panel?.frame.width ?? 0) > 950 { break }
+        }
+        let panel = try XCTUnwrap(model.editorDraft.panel)
+        let scroll = try XCTUnwrap(panel.enclosingScrollView)
+        XCTAssertEqual(panel.frame.width, scroll.contentSize.width, accuracy: 1)
+        XCTAssertLessThan(scroll.frame.height, host.frame.height - 30)
         model.editorDraft.text = "Review this"
         model.saveEditing()
         XCTAssertEqual(model.paneAnnotations.map(\.text), ["Review this"])

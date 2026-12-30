@@ -34,6 +34,7 @@ All notable changes to JustReview. The format follows
 
 - Leave space below the last line of Markdown, code and diffs, even without a trailing newline.
 - Keep the horizontal scrollbar available for long lines and the column guide visible in wide windows.
+- Let the inline annotation editor fill the visible width of the document.
 - The start screen always shows Open Recent next to Open, including when the list is empty.
 - Code views no longer scroll sideways just to accommodate the vertical scrollbar.
 - Scrolling a standalone document no longer draws sharp text over the toolbar title.

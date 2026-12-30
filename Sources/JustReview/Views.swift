@@ -823,12 +823,17 @@ struct DiffContent: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.diffViewportWidth, lineWidth == nil ? nil : visibleWidth)
             .frame(width: lineWidth.map { max($0, visibleWidth) }, alignment: .topLeading)
             .padding(.bottom, NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay))
             .background {
                 if lineWidth != nil { ClipWidth(width: $visibleWidth) }
             }
     }
+}
+
+extension EnvironmentValues {
+    @Entry var diffViewportWidth: CGFloat? = nil
 }
 
 private struct ClipWidth: NSViewRepresentable {
