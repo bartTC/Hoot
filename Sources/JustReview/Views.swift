@@ -269,9 +269,26 @@ struct SidebarView: View {
 
             }
             if model.sidebarTab == .history {
-                HistoryListView(model: model, handle: handle)
+                HistoryListView(model: model)
             } else {
                 FileListView(model: model, handle: handle, panes: fileLists, showAll: model.sidebarTab == .files)
+            }
+        }
+        // macOS places its default toggle after every other sidebar item.
+        .toolbar(removing: .sidebarToggle)
+        .toolbar {
+            let hidden = model.sidebarVisibility == .detailOnly
+            // A collapsed sidebar has too little toolbar space for all three controls.
+            ToolbarItemGroup(placement: hidden ? .navigation : .automatic) {
+                if !hidden { Spacer() }
+                WorktreeMenu(model: model, handle: handle)
+                Button {
+                    withAnimation { model.sidebarVisibility = hidden ? .all : .detailOnly }
+                } label: {
+                    Label(hidden ? "Show Sidebar" : "Hide Sidebar", systemImage: "sidebar.left")
+                }
+                .help(hidden ? "Show Sidebar (⌃⌘S)" : "Hide Sidebar (⌃⌘S)")
+                OpenItemButton(handle: handle)
             }
         }
     }

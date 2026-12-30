@@ -33,14 +33,6 @@ struct FileListView: View {
                     },
                     revert: { model.confirmRevert($0) },
                     stash: { model.confirmStash($0) })
-        // Sidebar controls live in the sidebar's part of the toolbar (right-aligned).
-        .toolbar {
-            ToolbarItemGroup {
-                Spacer()
-                WorktreeMenu(model: model, handle: handle)
-                OpenItemButton(handle: handle)
-            }
-        }
         .overlay {
             if model.folderTree?.isEmpty == true {
                 ContentUnavailableView("Empty Folder", systemImage: "folder")

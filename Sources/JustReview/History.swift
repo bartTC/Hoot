@@ -5,7 +5,6 @@ import SwiftUI
 /// The History tab: the newest commits, the selected one shown in the diff area.
 struct HistoryListView: View {
     @ObservedObject var model: RepoModel
-    let handle: WindowHandle
     @AppStorage(FontPrefs.listFamily) private var family = ""
     @AppStorage(FontPrefs.listSize) private var size = FontPrefs.defaultListSize
 
@@ -35,13 +34,6 @@ struct HistoryListView: View {
         }
         .task(id: model.root) {
             if !model.historyLoaded { await model.loadHistory() }
-        }
-        .toolbar {
-            ToolbarItemGroup {
-                Spacer()
-                WorktreeMenu(model: model, handle: handle)
-                OpenItemButton(handle: handle)
-            }
         }
         .overlay {
             if model.historyLoaded && model.commits.isEmpty {
