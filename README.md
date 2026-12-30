@@ -77,7 +77,7 @@ path. For files over 400 KB, the preview shows the first 400 KB as plain text.
   View → Context Lines sets how much stays around a change (Whole File: the whole document).
   Blocks are annotated like lines: the annotation is on the block's source
   lines (`README.md:3-5`). The text has its own font, size and line height in
-  Settings → Fonts.
+  Settings → Fonts → Markdown.
 - **Line numbers** are on by default. View → Show Line Numbers toggles them in all windows.
   The choice persists across launches.
 - **Find:** ⌘F looks for text in what the diff shows (a file, all changes on one page, a

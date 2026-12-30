@@ -104,38 +104,64 @@ private struct GeneralSettings: View {
 }
 
 private struct FontSettings: View {
+    private enum Tab: String { case fileList, diff, markdown }
+    @AppStorage("fontSettingsTab") private var tab: Tab = .fileList
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Font settings", selection: $tab) {
+                Text("File List").tag(Tab.fileList)
+                Text("Diff").tag(Tab.diff)
+                Text("Markdown").tag(Tab.markdown)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, 16)
+
+            switch tab {
+            case .fileList: FileListFontSettings()
+            case .diff: DiffFontSettings()
+            case .markdown: MarkdownFontSettings()
+            }
+        }
+    }
+}
+
+private struct FileListFontSettings: View {
     @AppStorage(FontPrefs.listFamily) private var listFamily = ""
     @AppStorage(FontPrefs.listSize) private var listSize = FontPrefs.defaultListSize
-    @AppStorage(FontPrefs.diffFamily) private var diffFamily = ""
-    @AppStorage(FontPrefs.diffSize) private var diffSize = FontPrefs.defaultDiffSize
-    @AppStorage("diffMonospacedOnly") private var monospacedOnly = true
-    @AppStorage(FontPrefs.lineHeight) private var lineHeight = FontPrefs.defaultLineHeight
-    @AppStorage(FontPrefs.markdownFamily) private var markdownFamily = ""
-    @AppStorage(FontPrefs.markdownSize) private var markdownSize = FontPrefs.defaultMarkdownSize
-    @AppStorage(FontPrefs.markdownLineHeight) private var markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
-    @AppStorage(FontPrefs.markdownWidthFactor) private var widthFactor = FontPrefs.defaultMarkdownWidthFactor
 
     var body: some View {
         SettingsPane {
-            markdownFamily = ""
-            markdownSize = FontPrefs.defaultMarkdownSize
-            markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
-            widthFactor = FontPrefs.defaultMarkdownWidthFactor
             listFamily = ""
             listSize = FontPrefs.defaultListSize
-            diffFamily = ""
-            diffSize = FontPrefs.defaultDiffSize
-            monospacedOnly = true
-            lineHeight = FontPrefs.defaultLineHeight
         } content: {
-            Section("File List") {
+            Section {
                 FamilyPicker(selection: $listFamily, families: FontPrefs.allFamilies, systemLabel: "System")
                 SizeStepper(size: $listSize)
                 Text("Sources/Hoot/Views.swift")
                     .font(Font(FontPrefs.listFont(family: listFamily, size: listSize) as CTFont))
                     .foregroundStyle(.secondary)
             }
-            Section("Diff") {
+        }
+    }
+}
+
+private struct DiffFontSettings: View {
+    @AppStorage(FontPrefs.diffFamily) private var diffFamily = ""
+    @AppStorage(FontPrefs.diffSize) private var diffSize = FontPrefs.defaultDiffSize
+    @AppStorage("diffMonospacedOnly") private var monospacedOnly = true
+    @AppStorage(FontPrefs.lineHeight) private var lineHeight = FontPrefs.defaultLineHeight
+
+    var body: some View {
+        SettingsPane {
+            diffFamily = ""
+            diffSize = FontPrefs.defaultDiffSize
+            monospacedOnly = true
+            lineHeight = FontPrefs.defaultLineHeight
+        } content: {
+            Section {
                 FamilyPicker(selection: $diffFamily,
                              families: monospacedOnly ? FontPrefs.monospacedFamilies : FontPrefs.allFamilies,
                              systemLabel: "System Monospaced")
@@ -148,6 +174,23 @@ private struct FontSettings: View {
                     .font(Font(FontPrefs.diffFont(family: diffFamily, size: diffSize) as CTFont))
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+private struct MarkdownFontSettings: View {
+    @AppStorage(FontPrefs.markdownFamily) private var markdownFamily = ""
+    @AppStorage(FontPrefs.markdownSize) private var markdownSize = FontPrefs.defaultMarkdownSize
+    @AppStorage(FontPrefs.markdownLineHeight) private var markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
+    @AppStorage(FontPrefs.markdownWidthFactor) private var widthFactor = FontPrefs.defaultMarkdownWidthFactor
+
+    var body: some View {
+        SettingsPane {
+            markdownFamily = ""
+            markdownSize = FontPrefs.defaultMarkdownSize
+            markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
+            widthFactor = FontPrefs.defaultMarkdownWidthFactor
+        } content: {
             Section {
                 FamilyPicker(selection: $markdownFamily, families: FontPrefs.allFamilies, systemLabel: "System")
                 SizeStepper(size: $markdownSize)
@@ -166,12 +209,10 @@ private struct FontSettings: View {
                         .monospacedDigit()
                         .frame(width: 108, alignment: .trailing)
                 }
-                Text("Rendered text, set in this font.\nA second line shows the line height.")
+                Text("The owl glides over\nthe moonlit forest.")
                     .font(Font(FontPrefs.markdownFont(family: markdownFamily, size: markdownSize) as CTFont))
                     .lineSpacing((markdownLineHeight - 1) * markdownSize)
                     .foregroundStyle(.secondary)
-            } header: {
-                Text("Markdown")
             } footer: {
                 Text("Reading width scales with the font size unless Full-Width Markdown is on. Code uses the diff font.")
                     .font(.caption)

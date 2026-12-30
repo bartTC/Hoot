@@ -33,6 +33,8 @@ All notable changes to Hoot. The format follows
 
 ### Changed
 
+- Settings → Fonts now has separate File List, Diff and Markdown tabs to fit smaller
+  screens. Restore Defaults applies only to the selected tab.
 - Rendered Markdown in Hoot and Quick Look uses softer text and links, a little more line
   spacing by default and more space above section headings.
 - Hoot no longer saves or restores window size and position for each repository or folder.
