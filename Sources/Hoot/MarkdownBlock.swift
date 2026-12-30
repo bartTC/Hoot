@@ -175,8 +175,9 @@ struct MarkdownBlock<Label: View, Picture: View>: View {
         switch style {
         case .body: row.listDepth > 0 ? 2 : 5
         case .term: row.listDepth > 0 ? 4 : 8
-        case .heading(1), .heading(2): 14
-        case .heading: 10
+        case .heading(1): 14
+        case .heading(2): (textSize * 2).rounded()
+        case .heading: (textSize * 1.45).rounded()
         }
     }
 

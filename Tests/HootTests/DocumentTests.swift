@@ -152,6 +152,27 @@ final class DocumentTests: XCTestCase {
         }
     }
 
+    func testMarkdownLinksStayReadableOnChangedWords() throws {
+        let old = "Open the [previous version](guide.md) for details."
+        let new = "Open the [current version](guide.md) for details."
+        let raw = "@@ -1 +1 @@\n-\(old)\n+\(new)\n"
+        let diff = DiffRenderer.render(raw, changeID: "test", tabWidth: 4, showHunkHeaders: false)
+        for dark in [false, true] {
+            let document = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: old, new: new,
+                style: .init(tabWidth: 4, dark: dark)))
+            XCTAssertEqual(document.rows.map(\.change), [.removed, .added])
+            for row in document.rows {
+                guard case .text(let text, .body) = row.content else { return XCTFail() }
+                let run = try XCTUnwrap(text.runs.first { $0.backgroundColor != nil })
+                let ink = NSColor(try XCTUnwrap(run.swiftUI.foregroundColor))
+                let background = NSColor(try XCTUnwrap(run.swiftUI.backgroundColor))
+                XCTAssertGreaterThanOrEqual(ink.contrast(with: background), 4.5)
+                XCTAssertNotNil(run.swiftUI.underlineStyle)
+                XCTAssertNil(run.link)
+            }
+        }
+    }
+
     func testMarkdownWidthFitsTheAvailableColumn() {
         for layout in DiffMode.allCases {
             func width(_ side: CGFloat, full: Bool) -> CGFloat {

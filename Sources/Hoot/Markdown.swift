@@ -279,13 +279,33 @@ enum MarkdownRenderer {
         SyntaxLanguage.detect(path: path) == .markdown
     }
 
-    /// What code blocks are drawn with.
+    /// Appearance and syntax highlighting for rendered Markdown.
     struct Style {
         var styler: ThemeStyler?
         var tabWidth: Int
         var dark: Bool
         /// Nil: no syntax highlighting.
         var isStyled: ((String) -> Bool)?
+    }
+
+    /// Keep the theme's full text contrast for headings and strong emphasis.
+    private struct Palette {
+        let body: Color
+        let link: AttributeContainer
+
+        init(_ style: Style) {
+            let theme = style.styler?.theme
+            let background = theme?.background ?? NSColor(hex: style.dark ? 0x1E1E1E : 0xFFFFFF)
+            let prose = theme?.text.map { background.over($0, alpha: 0.75) }
+                ?? NSColor(hex: style.dark ? 0xC6C6C6 : 0x535353)
+            let blue = NSColor(hex: background.luminance < 0.18 ? 0xACCBEB : 0x365E85)
+            body = Color(nsColor: prose.readable(on: background))
+            let ink = Color(nsColor: blue.readable(on: background))
+            var attributes = AttributeContainer()
+            attributes.foregroundColor = ink
+            attributes.swiftUI.underlineStyle = Text.LineStyle(color: ink.opacity(0.54))
+            link = attributes
+        }
     }
 
     // MARK: Blocks of one version
@@ -338,6 +358,7 @@ enum MarkdownRenderer {
         var source = text.components(separatedBy: "\n")
         if source.last == "" { source.removeLast() }
         guard !source.isEmpty else { return [] }
+        let palette = Palette(style)
 
         func clamped(_ first: Int, _ last: Int) -> ClosedRange<Int> {
             let lower = min(max(first, 1), source.count)
@@ -381,7 +402,7 @@ enum MarkdownRenderer {
             let header = source[1..<close]
             let yaml = header.joined(separator: "\n")
             let firstKey = header.first { !$0.isEmpty && !$0.hasPrefix("#") }
-            let properties = FrontMatter(yaml)
+            let properties = FrontMatter(yaml, linkStyle: palette.link)
             if let properties, (firstChange ?? .max) > close + 1 {
                 blocks.append(Block(lines: 2...close, fences: [1, close + 1],
                                     content: .properties(properties), source: yaml))
@@ -530,7 +551,7 @@ enum MarkdownRenderer {
                 var cells = [AttributedString](repeating: AttributedString(), count: columns.count)
                 for piece in group.pieces {
                     guard let column = piece.column, cells.indices.contains(column) else { continue }
-                    cells[column] += inline([piece]).text
+                    cells[column] += inline([piece], palette: palette, body: !isHeader).text
                 }
                 table.cells.append(cells.map { String($0.characters) })
                 let lines = clamped(group.first, group.first)
@@ -568,7 +589,7 @@ enum MarkdownRenderer {
                         }
                     }
                 }
-                let parts = inline(group.pieces)
+                let parts = inline(group.pieces, palette: palette, body: styleOfText == .body)
                 var text = parts.text
                 if marker == .bullet, definitions.contains(lines.lowerBound) {
                     marker = .definition
@@ -626,7 +647,8 @@ enum MarkdownRenderer {
     }
 
     /// A block's text with its inline styles. `image` is set when the text is just one picture.
-    private static func inline(_ pieces: [Piece]) -> (text: AttributedString, image: (source: String, alt: String)?) {
+    private static func inline(_ pieces: [Piece], palette: Palette, body: Bool)
+        -> (text: AttributedString, image: (source: String, alt: String)?) {
         var result = AttributedString()
         var images: [(source: String, alt: String)] = []
         var hasText = false
@@ -645,8 +667,9 @@ enum MarkdownRenderer {
             if piece.intent.contains(.code) { part.backgroundColor = Color.primary.opacity(0.08) }
             // Links look like links but aren't followed: a click marks the block.
             if piece.link != nil {
-                part.foregroundColor = Color.accentColor
-                part.swiftUI.underlineStyle = Text.LineStyle.single
+                part.mergeAttributes(palette.link)
+            } else if body && !styles.contains(.stronglyEmphasized) {
+                part.foregroundColor = palette.body
             }
             result += part
         }
@@ -918,7 +941,15 @@ enum MarkdownRenderer {
             guard !range.isEmpty, let color = DiffStyle.highlightBackground(kind, dark: dark) else { return text }
             var text = text
             let start = text.characters.index(text.startIndex, offsetBy: range.lowerBound)
-            text[start..<text.characters.index(start, offsetBy: range.count)].backgroundColor = Color(nsColor: color)
+            let span = start..<text.characters.index(start, offsetBy: range.count)
+            text[span].backgroundColor = Color(nsColor: color)
+            // A link or syntax color can lose contrast on the stronger word-level tint.
+            for run in text[span].runs {
+                guard let ink = run.swiftUI.foregroundColor else { continue }
+                let foreground = NSColor(ink)
+                let readable = foreground.readable(on: color)
+                if readable != foreground { text[run.range].foregroundColor = Color(nsColor: readable) }
+            }
             return text
         }
         return (mark(old, a, .removed), mark(new, b, .added))

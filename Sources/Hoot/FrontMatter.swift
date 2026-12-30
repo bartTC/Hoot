@@ -13,7 +13,7 @@ struct FrontMatter {
     let fields: [Field]
     let cells: [AttributedString]
 
-    init?(_ yaml: String) {
+    init?(_ yaml: String, linkStyle: AttributeContainer) {
         guard let properties = YAMLProperty.parse(yaml) else { return nil }
         var fields: [Field] = []
         var cells: [AttributedString] = []
@@ -25,8 +25,11 @@ struct FrontMatter {
             case .text(let value):
                 kind = .text
                 let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-                let text = try? AttributedString(markdown: value, options: options)
-                cells.append(text ?? AttributedString(value))
+                var text = (try? AttributedString(markdown: value, options: options)) ?? AttributedString(value)
+                for run in text.runs where run.link != nil {
+                    text[run.range].mergeAttributes(linkStyle)
+                }
+                cells.append(text)
             case .boolean(let flag):
                 kind = .boolean(flag)
                 cells.append(AttributedString(String(flag)))

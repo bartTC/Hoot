@@ -32,6 +32,8 @@ All notable changes to Hoot. The format follows
 
 ### Changed
 
+- Rendered Markdown in Hoot and Quick Look uses softer text and links, a little more line
+  spacing by default and more space above section headings.
 - Hoot no longer saves or restores window size and position for each repository or folder.
 - Xcode Light and Xcode Dark now show syntax keywords in bold.
 - Large diffs render faster by sharing formatted lines between the unified and split views.

@@ -25,6 +25,33 @@ final class PreviewTests: XCTestCase {
         }
     }
 
+    func testMarkdownUsesConsistentLinkStylesAndKeepsHeadingsDistinct() throws {
+        let source = """
+        ---
+        guide: "[Guide](guide.md)"
+        ---
+        ## Title
+
+        See the [Guide](guide.md).
+
+        | Resource |
+        | --- |
+        | [Guide](guide.md) |
+        """
+        guard case .markdown(let rows) = try preview(source, extension: "md"),
+              rows.count == 5, case .properties(let fields) = rows[0].content,
+              case .text(let title, .heading(2)) = rows[1].content,
+              case .text(let paragraph, .body) = rows[2].content,
+              case .tableRow(let cells, _, _, _) = rows[4].content else { return XCTFail() }
+        let body = try XCTUnwrap(paragraph.runs.first?.swiftUI.foregroundColor)
+        let link = try XCTUnwrap(paragraph.runs.first { $0.swiftUI.underlineStyle != nil })
+        let ink = try XCTUnwrap(link.swiftUI.foregroundColor)
+        XCTAssertNotEqual(body, title.foregroundColor)
+        XCTAssertNotEqual(ink, body)
+        XCTAssertEqual(cells.first?.foregroundColor, ink)
+        XCTAssertEqual(fields.cells[1].foregroundColor, ink)
+    }
+
     func testFrontMatterAndFallback() throws {
         for (header, supported) in [("tags: [macOS, Swift]", true), ("tags: [unclosed", false)] {
             let text = "---\r\n" + header + "\r\n---\r\n# Heading"

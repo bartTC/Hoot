@@ -13,7 +13,8 @@ enum FontPrefs {
     static let markdownSize = "markdownFontSize"
     static let markdownLineHeight = "markdownLineHeight"
     static let defaultMarkdownSize = 13.0
-    static let defaultMarkdownLineHeight = 1.0
+    // At 13 pt the system font already occupies about 16 pt. Add ~3 pt between lines.
+    static let defaultMarkdownLineHeight = 1.2
     /// Code in rendered Markdown, relative to the text around it: a monospaced font looks
     /// larger than a text font of the same size.
     static let markdownCodeScale = 0.92
