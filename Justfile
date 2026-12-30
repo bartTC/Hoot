@@ -13,6 +13,10 @@ build quicklook="no":
         echo "Registered Hoot Quick Look"; \
     fi
 
+# Run the Hoot and Quick Look tests.
+test:
+    swift test
+
 # Compile the Icon Composer document for macOS 26+ and macOS 15. Requires Xcode 26 or later.
 icon:
     #!/bin/bash
