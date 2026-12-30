@@ -75,8 +75,6 @@ final class AnnotationStore: ObservableObject {
             isReloading = true
             annotations = list
             isReloading = false
-        } else {
-            migrateFromPreferences()
         }
         // Changes made by other tools (or another copy of the app).
         watcher = FileWatcher(root: directory) { [weak self] in
@@ -155,23 +153,12 @@ final class AnnotationStore: ObservableObject {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
     }
-
-    /// Earlier versions kept the annotations in the app's preferences.
-    private func migrateFromPreferences() {
-        let key = "annotations:" + root.path
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let list = try? JSONDecoder().decode([Annotation].self, from: data) else { return }
-        annotations = list // writes the files
-        if FileManager.default.fileExists(atPath: Self.jsonURL(for: root.path).path) {
-            UserDefaults.standard.removeObject(forKey: key)
-        }
-    }
 }
 
 // MARK: - Copy instructions
 
 /// Text put in front of the annotations when they're copied, e.g. instructions for the LLM.
-/// Set in Settings, one per repository; kept in the app's preferences like the annotations.
+/// Set in Settings for each repository and stored in the app's preferences.
 enum CopyPreamble {
     private static let prefix = "copyPreamble:"
 

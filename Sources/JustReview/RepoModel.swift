@@ -22,12 +22,9 @@ enum SidebarTab: String, CaseIterable {
         }
     }
 
-    /// The tab new windows start with: the last one picked (earlier versions had a
-    /// "Show All Files" toggle instead of the Files tab).
+    /// New windows start on the last tab picked.
     static var initial: SidebarTab {
-        let defaults = UserDefaults.standard
-        if let raw = defaults.string(forKey: "sidebarTab"), let tab = SidebarTab(rawValue: raw) { return tab }
-        return defaults.bool(forKey: "showAllFiles") ? .files : .changes
+        UserDefaults.standard.string(forKey: "sidebarTab").flatMap(SidebarTab.init(rawValue:)) ?? .changes
     }
 }
 

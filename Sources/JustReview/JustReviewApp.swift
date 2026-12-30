@@ -2,37 +2,20 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
-        migrateOldDefaults()
         AppAppearance.current.apply()
         // No window tabs: one window per repository, files open in their own windows.
         NSWindow.allowsAutomaticWindowTabbing = false
-        UserDefaults.standard.removeObject(forKey: "AppleWindowTabbingMode") // set by older versions
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when launched as a bare executable (`swift run`) rather than a .app bundle.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
-
     }
 
     // Closing the last window leaves the app running; a click on the Dock icon then opens a new
     // window (SwiftUI does that for the window group when no window is open).
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-
-    /// Carries settings, annotations and window positions over once from earlier bundle ids:
-    /// local.justreview (development builds) and local.gitdiff (when the app was called GitDiff).
-    private func migrateOldDefaults() {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "migratedOldDefaults") else { return }
-        for domain in ["local.justreview", "local.gitdiff"] {
-            guard let old = defaults.persistentDomain(forName: domain) else { continue }
-            for (key, value) in old where defaults.object(forKey: key) == nil {
-                defaults.set(value, forKey: key)
-            }
-        }
-        defaults.set(true, forKey: "migratedOldDefaults")
-    }
 }
 
 @main
