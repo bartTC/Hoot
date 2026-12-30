@@ -25,6 +25,19 @@ final class PreviewTests: XCTestCase {
         }
     }
 
+    func testFrontMatterAndFallback() throws {
+        for (header, supported) in [("tags: [macOS, Swift]", true), ("tags: [unclosed", false)] {
+            let text = "---\r\n" + header + "\r\n---\r\n# Heading"
+            guard case .markdown(let rows) = try preview(text, extension: "md") else { return XCTFail() }
+            switch rows.first?.content {
+            case .properties: XCTAssertTrue(supported)
+            case .code: XCTAssertFalse(supported)
+            default: XCTFail()
+            }
+            XCTAssertEqual(rows.last?.lines, 4...4)
+        }
+    }
+
     @MainActor
     private func scrollView(in view: NSView) -> NSScrollView? {
         if let scroll = view as? NSScrollView { return scroll }

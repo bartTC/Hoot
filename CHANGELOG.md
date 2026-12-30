@@ -8,6 +8,8 @@ All notable changes to JustReview. The format follows
 
 ### Added
 
+- Render YAML front matter as collapsible properties in Markdown and Quick Look, with
+  tags, checkboxes and inline formatting. Edited front matter keeps its line-by-line diff.
 - Press Space in Finder to preview rendered Markdown (`.md`, `.markdown`) and highlighted
   patches (`.diff`, `.patch`) with JustReview’s fonts and line number setting.
 - View → Show Line Numbers toggles line numbers in all windows, including rendered Markdown.

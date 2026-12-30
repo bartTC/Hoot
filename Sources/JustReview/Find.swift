@@ -59,13 +59,18 @@ struct FindFile {
     /// The file's texts in the order they are shown.
     fileprivate func texts(_ append: (FindSlot, AttributedString) -> Void) {
         func add(_ row: MarkdownRow, rowID: Int, column: Int) {
+            func cells(_ values: [AttributedString]) {
+                for (index, cell) in values.enumerated() {
+                    append(FindSlot(file: id, row: rowID, column: column, cell: index), cell)
+                }
+            }
             switch row.content {
             case .text(let text, _), .code(let text, _):
                 append(FindSlot(file: id, row: rowID, column: column), text)
-            case .tableRow(let cells, _, _, _):
-                for (index, cell) in cells.enumerated() {
-                    append(FindSlot(file: id, row: rowID, column: column, cell: index), cell)
-                }
+            case .properties(let properties):
+                cells(properties.cells)
+            case .tableRow(let values, _, _, _):
+                cells(values)
             case .rule, .image:
                 break
             }

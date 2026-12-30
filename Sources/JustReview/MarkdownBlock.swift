@@ -59,6 +59,13 @@ struct MarkdownBlock<Label: View, Picture: View>: View {
             .padding(.top, spaceAbove(style) + leading / 2)
             .padding(.bottom, (row.listDepth > 0 ? 2 : 5) + leading / 2)
 
+        case .properties(let properties):
+            FrontMatterView(properties: properties, width: width, size: textSize) { text, cell in
+                label(withCodeFont(text, textSize: textSize), cell)
+            }
+            .font(font(.body))
+            .lineSpacing(leading)
+
         case .code(let text, let edge):
             let ground = UnevenRoundedRectangle(
                 topLeadingRadius: edge.first ? 6 : 0, bottomLeadingRadius: edge.last ? 6 : 0,

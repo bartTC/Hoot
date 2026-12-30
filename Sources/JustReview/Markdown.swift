@@ -192,6 +192,7 @@ struct MarkdownRow: Identifiable {
 
     enum Content {
         case text(AttributedString, TextStyle)
+        case properties(FrontMatter)
         /// One line of a code block (or of raw HTML, or of the front matter).
         case code(AttributedString, Edge)
         case tableRow([AttributedString], header: Bool, table: MarkdownTable, Edge)
@@ -326,7 +327,7 @@ enum MarkdownRenderer {
     }
 
     /// The file's blocks in order, or nil when it can't be parsed.
-    fileprivate static func blocks(of raw: String, style: Style) -> [Block]? {
+    fileprivate static func blocks(of raw: String, style: Style, firstChange: Int? = nil) -> [Block]? {
         let text = raw.replacingOccurrences(of: "\r\n", with: "\n")
         var source = text.components(separatedBy: "\n")
         if source.last == "" { source.removeLast() }
@@ -366,14 +367,24 @@ enum MarkdownRenderer {
             }
         }
 
-        // Front matter (YAML between "---" lines at the top) isn't Markdown: shown as code, and
-        // left out of what is parsed (as empty lines, so the line numbers stay).
+        // A changed YAML header stays line-by-line so a deletion, including a comment,
+        // remains visible and individually annotatable. Preserve the body's source positions.
         var body = text
         if source[0] == "---", source.count > 2,
-           source[1].range(of: #"^[A-Za-z0-9_"'-]+\s*:"#, options: .regularExpression) != nil,
-           let close = source.dropFirst().firstIndex(where: { $0 == "---" || $0 == "..." }) {
-            addCode(Array(source[1..<close]), firstLine: 2, fences: [1, close + 1], language: .yaml)
-            body = ([String](repeating: "", count: close + 1) + source[(close + 1)...]).joined(separator: "\n")
+           let close = source.dropFirst().firstIndex(where: { $0 == "---" || $0 == "..." }), close > 1 {
+            let header = source[1..<close]
+            let yaml = header.joined(separator: "\n")
+            let firstKey = header.first { !$0.isEmpty && !$0.hasPrefix("#") }
+            let properties = FrontMatter(yaml)
+            if let properties, (firstChange ?? .max) > close + 1 {
+                blocks.append(Block(lines: 2...close, fences: [1, close + 1],
+                                    content: .properties(properties), source: yaml))
+            } else if properties != nil || firstKey?.range(of: #"^[A-Za-z0-9_"'-]+\s*:"#, options: .regularExpression) != nil {
+                addCode(Array(header), firstLine: 2, fences: [1, close + 1], language: .yaml)
+            }
+            if !blocks.isEmpty {
+                body = ([String](repeating: "", count: close + 1) + source[(close + 1)...]).joined(separator: "\n")
+            }
         }
 
         // Definition lists (Markdown Extra, Pandoc): a term, then its definitions on lines that
@@ -683,13 +694,14 @@ enum MarkdownRenderer {
             return Entry(block: block, isOld: isOld, place: first, changed: changed)
         }
 
+        let firstChange = oneSided ? nil : diffLines.firstIndex { $0.kind != .context }.map { $0 + 1 }
         var entries: [Entry] = []
         if let new {
-            guard let newBlocks = blocks(of: new, style: style) else { return nil }
+            guard let newBlocks = blocks(of: new, style: style, firstChange: firstChange) else { return nil }
             for block in newBlocks { entries.append(placed(block, isOld: false, after: entries.last?.place ?? 0)) }
         }
         if let old, hasChanges || new == nil {
-            guard let oldBlocks = blocks(of: old, style: style) else { return nil }
+            guard let oldBlocks = blocks(of: old, style: style, firstChange: firstChange) else { return nil }
             var last = 0
             for block in oldBlocks {
                 let entry = placed(block, isOld: true, after: last)

@@ -305,6 +305,18 @@ private struct MarkdownNoteItem: View {
     }
 }
 
+/// Expand a collapsed property section when Find jumps to one of its keys or values.
+private struct PropertyReveal: ViewModifier {
+    @ObservedObject var find: FindState
+    let slot: FindSlot
+
+    func body(content: Content) -> some View {
+        let target = find.reveal?.match.slot
+        let matches = target?.file == slot.file && target?.row == slot.row && target?.column == slot.column
+        content.environment(\.revealProperty, matches ? find.reveal?.nonce : nil)
+    }
+}
+
 /// A block with its line number, as one row or one half of a row. It is marked and annotated
 /// like a line of a diff; the note is on the block's source lines.
 private struct MarkdownCell: View {
@@ -334,14 +346,21 @@ private struct MarkdownCell: View {
             Text(DiffStyle.marker(row.change))
                 .foregroundStyle(numberTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
                 .frame(width: Self.markerWidth)
-            MarkdownBlock(row: row, width: width, linePadding: linePadding) { text, cell in
+            let content = MarkdownBlock(row: row, width: width, linePadding: linePadding) { text, cell in
                 FindableText(find: model.find, text: text, slot: findSlot(cell: cell))
             } picture: { source, alt in
                 MarkdownImage(root: model.root, path: path, source: source, alt: alt, maxWidth: width)
             }
-                .padding(.leading, 14)
-                .padding(.trailing, 16)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if case .properties = row.content {
+                    content.modifier(PropertyReveal(find: model.find, slot: findSlot()))
+                } else {
+                    content
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
         .background(GutterBackground(kind: row.change, width: gutter + Self.markerWidth))
@@ -366,7 +385,7 @@ private struct MarkdownCell: View {
     /// The line number stands on the block's first line of text.
     private var alignment: VerticalAlignment {
         switch row.content {
-        case .text, .code, .tableRow: .firstTextBaseline
+        case .text, .code, .tableRow, .properties: .firstTextBaseline
         case .rule: .center
         case .image: .top
         }
