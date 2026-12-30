@@ -111,6 +111,7 @@ struct CommitDetailView: View {
     @AppStorage(FontPrefs.tabWidth) private var tabWidth = FontPrefs.defaultTabWidth
     @AppStorage(FontPrefs.lineHeight) private var lineHeight = FontPrefs.defaultLineHeight
     @AppStorage("syntaxHighlighting") private var syntaxHighlighting = true
+    @AppStorage("showLineNumbers") private var showLineNumbers = true
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
     @AppStorage(MarkdownRenderer.key) private var renderMarkdown = true
@@ -176,7 +177,7 @@ struct CommitDetailView: View {
         let column = FontPrefs.digitWidth(nsFont)
         // One gutter width for every file, so the code lines up from file to file.
         let maxLine = commit.files.map(\.diff.maxLineNumber).max() ?? 0
-        let gutter = CGFloat(max(String(maxLine).count, 2)) * column + 12
+        let gutter = LineNumber.gutter(maxLine: maxLine, digitWidth: column, visible: showLineNumbers)
         let lineMode: DiffLineMode = wrapLines ? .wrap : (mode == .split ? .truncate : .scroll)
         let maxColumns = commit.files.map(\.diff.maxColumns).max() ?? 0
         let contentWidth = gutter * 2 + 16 + column + CGFloat(maxColumns) * column + 16

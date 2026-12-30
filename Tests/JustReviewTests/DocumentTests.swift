@@ -52,6 +52,28 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(expanded.flatMap(\.filePaths), ["docs/page2.md", "docs/page10.md", "cover.png"])
     }
 
+    @MainActor
+    func testHiddenLineNumbersReleaseTheirEntireColumn() {
+        _ = NSApplication.shared
+        let visible = LineNumber.gutter(maxLine: 123, digitWidth: 8, visible: true)
+        let hidden = LineNumber.gutter(maxLine: 123, digitWidth: 8, visible: false)
+        XCTAssertEqual(visible, 40)
+        XCTAssertEqual(hidden, 0)
+        for width in [visible, hidden] {
+            let view = NSHostingView(rootView: HStack(spacing: 0) {
+                LineNumber(number: nil, width: width)
+                LineNumber(number: 123, width: width)
+                Color.clear.frame(width: 16)
+            })
+            XCTAssertEqual(view.fittingSize.width, 2 * width + 16)
+        }
+        for layout in DiffMode.allCases {
+            let wider = MarkdownRenderer.contentWidth(in: 600, gutter: hidden, layout: layout, blame: 80)
+            let narrower = MarkdownRenderer.contentWidth(in: 600, gutter: visible, layout: layout, blame: 80)
+            XCTAssertEqual(wider - narrower, visible)
+        }
+    }
+
     func testMarkdownIsCompleteEvenWithZeroContext() throws {
         let file = root.appendingPathComponent("Notes.md")
         try "# Heading\n\nA paragraph\n\nLast paragraph".write(to: file, atomically: true, encoding: .utf8)

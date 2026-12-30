@@ -71,6 +71,7 @@ struct AppCommands: Commands {
     @FocusedObject private var handle: WindowHandle?
     @Environment(\.openWindow) private var openWindow
     @AppStorage("diffMode") private var mode: DiffMode = .unified
+    @AppStorage("showLineNumbers") private var showLineNumbers = true
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(RepoModel.showAllChangesKey) private var showAllChanges = false
@@ -144,6 +145,7 @@ struct AppCommands: Commands {
             }
             Toggle("Render Markdown", isOn: $renderMarkdown)
                 .keyboardShortcut("m", modifiers: [.shift, .command])
+            Toggle("Show Line Numbers", isOn: $showLineNumbers)
             Toggle("Wrap Lines", isOn: $wrapLines)
                 .keyboardShortcut("z", modifiers: .option)
                 .disabled(rendersMarkdownAlone)

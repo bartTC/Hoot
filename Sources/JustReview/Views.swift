@@ -362,6 +362,7 @@ struct DiffDetailView: View {
     @AppStorage(FontPrefs.tabWidth) private var tabWidth = FontPrefs.defaultTabWidth
     @AppStorage(FontPrefs.lineHeight) private var lineHeight = FontPrefs.defaultLineHeight
     @AppStorage("syntaxHighlighting") private var syntaxHighlighting = true
+    @AppStorage("showLineNumbers") private var showLineNumbers = true
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
@@ -509,8 +510,8 @@ struct DiffDetailView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let nsFont = FontPrefs.diffFont(family: family, size: size)
-            let digits = max(String(diff.maxLineNumber).count, 2)
-            let gutter = CGFloat(digits) * FontPrefs.digitWidth(nsFont) + 12
+            let column = FontPrefs.digitWidth(nsFont)
+            let gutter = LineNumber.gutter(maxLine: diff.maxLineNumber, digitWidth: column, visible: showLineNumbers)
             let font = Font(nsFont as CTFont)
             // A Markdown file shown rendered: its blocks instead of its lines.
             let markdown = diff.markdown
@@ -521,8 +522,7 @@ struct DiffDetailView: View {
             // side-by-side keeps both halves on screen and cuts long lines off with "…".
             // (Rendered Markdown always wraps.)
             let lineMode: DiffLineMode = wrapLines || markdown != nil ? .wrap : (layout == .split ? .truncate : .scroll)
-            let codeWidth = CGFloat(diff.maxColumns) * FontPrefs.digitWidth(nsFont) + 16
-            let column = FontPrefs.digitWidth(nsFont)
+            let codeWidth = CGFloat(diff.maxColumns) * column + 16
             // Blame column: only for files that exist at HEAD (it stays empty until blame loads).
             let blameWidth: CGFloat? = model.isRepository && showBlame && change.hasBase && markdown == nil ? (size * 15).rounded() : nil
             let blame = model.blameRows.flatMap { $0.changeID == change.id ? $0 : nil }
@@ -718,8 +718,7 @@ struct DiffDetailView: View {
 
 // MARK: - Rows
 
-/// Where the widest line number starts in its column, which is the digits plus 12 wide with the
-/// numbers right-aligned 4 in from its right edge: the note editor lines up with it.
+/// Align the note editor with the start of the widest line number.
 let lineNumberInset: CGFloat = 12
 
 /// The break between two sections of a diff: a gap, then a band with "⋯" under the line
@@ -739,9 +738,10 @@ private struct HunkHeaderView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: size * 0.85, weight: .semibold))
                 .foregroundStyle(.secondary)
-                // Right-aligned like the line numbers above and below it.
-                .frame(width: (blameWidth ?? 0) + numbersWidth - 4, alignment: .trailing)
-                .padding(.trailing, 4 + markerWidth)
+                // With numbers hidden the ellipsis takes the marker's place.
+                .padding(.trailing, numbersWidth > 0 ? markerWidth + 4 : 0)
+                .frame(width: numbersWidth + markerWidth, alignment: numbersWidth > 0 ? .trailing : .center)
+                .padding(.leading, blameWidth ?? 0)
             Text(hunk.context)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -929,16 +929,24 @@ struct GutterBackground: View {
 }
 
 struct LineNumber: View {
+    /// Total column width, including both insets. Zero removes the column entirely.
+    static func gutter(maxLine: Int, digitWidth: CGFloat, visible: Bool) -> CGFloat {
+        guard visible else { return 0 }
+        return CGFloat(max(String(maxLine).count, 2)) * digitWidth + lineNumberInset + 4
+    }
+
     let number: Int?
     let width: CGFloat
     /// Overrides the theme's line-number color (on a changed line's tinted gutter).
     var tint: Color? = nil
     @Environment(\.diffLineNumberColor) private var color
     var body: some View {
-        Text(number.map(String.init) ?? "")
-            .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tertiary))
-            .frame(width: width, alignment: .trailing)
-            .padding(.trailing, 4)
+        if width > 0 {
+            Text(number.map(String.init) ?? "")
+                .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tertiary))
+                .padding(.trailing, 4)
+                .frame(width: width, alignment: .trailing)
+        }
     }
 }
 
@@ -1114,7 +1122,7 @@ struct UnifiedRowView: View {
 
     var body: some View {
         if let hunk = row.hunk {
-            HunkHeaderView(hunk: hunk, numbersWidth: (gutter + 4) * (singleNumber ? 1 : 2), markerWidth: 16)
+            HunkHeaderView(hunk: hunk, numbersWidth: gutter * (singleNumber ? 1 : 2), markerWidth: 16)
         } else if let key = row.key {
             let target = LineTarget(path: path, key: key, rowID: row.id, column: 0)
             VStack(spacing: 0) {
@@ -1136,7 +1144,7 @@ struct UnifiedRowView: View {
                     }
                     .padding(.vertical, linePadding)
                     .background(GutterBackground(kind: row.kind,
-                                                 width: (gutter + 4) * (singleNumber ? 1 : 2) + 16))
+                                                 width: gutter * (singleNumber ? 1 : 2) + 16))
                     .overlay(alignment: .leading) {
                         RangeMarker(visible: annotatable && model.isInRange(path: path, key: key))
                     }
@@ -1145,7 +1153,7 @@ struct UnifiedRowView: View {
                 .fixedSize(horizontal: false, vertical: true) // the blame cell takes the line's height
                 .modifier(BlameRunHighlight(hover: model.blameHover, run: blame?.run))
 
-                let indent = gutter * (singleNumber ? 1 : 2) + 24 + columnWidth
+                let indent = gutter * (singleNumber ? 1 : 2) + 16 + columnWidth
                 ForEach(annotatable ? model.noteItems(path: path, key: key) : []) { item in
                     Group {
                         switch item {
@@ -1177,7 +1185,7 @@ struct SplitRowView: View {
 
     var body: some View {
         if let hunk = row.hunk {
-            HunkHeaderView(hunk: hunk, numbersWidth: gutter + 4, markerWidth: 14)
+            HunkHeaderView(hunk: hunk, numbersWidth: gutter, markerWidth: 14)
         } else if row.header == nil {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -1216,7 +1224,7 @@ struct SplitRowView: View {
 
     @ViewBuilder
     private func item(_ item: NoteItem) -> some View {
-        let indent = gutter + 22 + columnWidth
+        let indent = gutter + 14 + columnWidth
         switch item {
         case .editor:
             InlineAnnotationEditor(model: model, indent: lineNumberInset)
@@ -1257,7 +1265,7 @@ private struct SideCellView: View {
             }
             .padding(.vertical, linePadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(GutterBackground(kind: cell.kind, width: gutter + 4 + 14))
+            .background(GutterBackground(kind: cell.kind, width: gutter + 14))
             .overlay(alignment: .leading) {
                 RangeMarker(visible: annotatable && model.isInRange(path: path, key: cell.key))
             }

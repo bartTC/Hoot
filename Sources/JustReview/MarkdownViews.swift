@@ -152,7 +152,7 @@ struct MarkdownFoldView: View {
             }
             .foregroundStyle(hovered ? .primary : .secondary)
             // Where the blocks' text starts: after the line number and the marker.
-            .padding(.leading, (blameWidth ?? 0) + gutter + 4 + MarkdownCell.markerWidth + 14)
+            .padding(.leading, (blameWidth ?? 0) + gutter + MarkdownCell.markerWidth + 14)
             .padding(.trailing, 16)
             // The room above and below is part of what can be clicked.
             .padding(.vertical, 26)
@@ -198,7 +198,7 @@ extension MarkdownRenderer {
     static func contentWidth(in width: CGFloat, gutter: CGFloat, layout: DiffMode, blame: CGFloat?) -> CGFloat {
         let area = width - (blame ?? 0)
         let side = layout == .split ? (area - 1) / 2 : area
-        return min(maxWidth, max(side - (gutter + 4 + MarkdownCell.markerWidth) - MarkdownCell.margins, 120))
+        return min(maxWidth, max(side - (gutter + MarkdownCell.markerWidth) - MarkdownCell.margins, 120))
     }
 }
 
@@ -298,7 +298,7 @@ private struct MarkdownNoteItem: View {
         case .editor:
             InlineAnnotationEditor(model: model, indent: lineNumberInset)
         case .note(let note):
-            AnnotationNoteView(annotation: note, indent: gutter + 4 + MarkdownCell.markerWidth + 8,
+            AnnotationNoteView(annotation: note, indent: gutter + MarkdownCell.markerWidth + 8,
                                onEdit: { model.beginEditing(note.anchor) },
                                onDelete: { model.removeAnnotation(note) })
         }
@@ -354,7 +354,7 @@ private struct MarkdownCell: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-        .background(GutterBackground(kind: row.change, width: gutter + 4 + Self.markerWidth))
+        .background(GutterBackground(kind: row.change, width: gutter + Self.markerWidth))
         .overlay(alignment: .leading) {
             RangeMarker(visible: annotatable && model.isInRange(path: path, lines: row.lines, oldSide: row.isOld))
         }

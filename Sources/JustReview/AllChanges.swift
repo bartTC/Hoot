@@ -24,6 +24,7 @@ struct AllChangesView: View {
     @AppStorage(FontPrefs.tabWidth) private var tabWidth = FontPrefs.defaultTabWidth
     @AppStorage(FontPrefs.lineHeight) private var lineHeight = FontPrefs.defaultLineHeight
     @AppStorage("syntaxHighlighting") private var syntaxHighlighting = true
+    @AppStorage("showLineNumbers") private var showLineNumbers = true
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
     @AppStorage(DiffContext.key) private var contextLines = DiffContext.standard
@@ -94,7 +95,7 @@ struct AllChangesView: View {
         let column = FontPrefs.digitWidth(nsFont)
         // One gutter width for every file, so the code lines up from file to file.
         let maxLine = files.map(\.diff.maxLineNumber).max() ?? 0
-        let gutter = CGFloat(max(String(maxLine).count, 2)) * column + 12
+        let gutter = LineNumber.gutter(maxLine: maxLine, digitWidth: column, visible: showLineNumbers)
         let lineMode: DiffLineMode = wrapLines ? .wrap : (mode == .split ? .truncate : .scroll)
         let maxColumns = files.map(\.diff.maxColumns).max() ?? 0
         // Blame column: for every file, so the code lines up (empty for files not at HEAD).

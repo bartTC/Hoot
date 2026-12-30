@@ -52,6 +52,8 @@ folder or repository. A window opened with ⌥-click shares the sidebar’s note
   Blocks are annotated like lines: the annotation is on the block's source
   lines (`README.md:3-5`). The text has its own font, size and line height in
   Settings → Fonts.
+- **Line numbers** are on by default. View → Show Line Numbers toggles them in all windows.
+  The choice persists across launches.
 - **Find:** ⌘F looks for text in what the diff shows (a file, all changes on one page, a
   commit, also rendered Markdown) and highlights every match; ⌘G and ⇧⌘G go to the next and
   the previous one.
