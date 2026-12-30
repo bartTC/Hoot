@@ -127,6 +127,10 @@ Download `Hoot-x.y.z.zip` from the
 
     ./build.sh                # builds build/Hoot.app
 
+With `just`, use `just build` for the same local build or `just build --quicklook` to
+also register its Quick Look extension with Finder. Neither command changes your
+default apps for Markdown or patch files.
+
 Choose **Hoot → Install Command Line Tool…** to install `hoot`.
 
     hoot                      # open the current directory

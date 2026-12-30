@@ -4,9 +4,14 @@
 default:
     @just --list
 
-# Build build/Hoot.app for local use (ad-hoc signed)
-build:
+# Build build/Hoot.app locally. Add --quicklook to register its Finder preview.
+[arg('quicklook', long, value='yes')]
+build quicklook="no":
     ./build.sh
+    @if [ "{{quicklook}}" = yes ]; then \
+        /usr/bin/pluginkit -a "$PWD/build/Hoot.app/Contents/PlugIns/HootQuickLook.appex" && \
+        echo "Registered Hoot Quick Look"; \
+    fi
 
 # Compile the Icon Composer document for macOS 26+ and macOS 15. Requires Xcode 26 or later.
 icon:
