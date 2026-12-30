@@ -550,7 +550,7 @@ struct DiffDetailView: View {
             let contentWidth = (blameWidth ?? 0) + gutter * (change.isUnchanged ? 1 : 2) + 16 + column + codeWidth
 
             GeometryReader { viewport in
-            let scrollsSideways = lineMode.scrollsSideways(contentWidth: contentWidth, viewportWidth: viewport.size.width)
+            let scrollsSideways = lineMode == .scroll
             ScrollViewReader { proxy in
                 ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -603,7 +603,7 @@ struct DiffDetailView: View {
                     .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
                         in: viewport.size.width, gutter: gutter, layout: layout, blame: nil,
                         fullWidth: fullWidthMarkdown))
-                    .frame(width: scrollsSideways ? contentWidth : nil, alignment: .topLeading)
+                    .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil))
                 }
                 .defaultScrollAnchor(.topLeading)
                 .background { UnmarkOnEscape(model: model) }
@@ -798,11 +798,52 @@ enum DiffLineMode {
     case wrap       // wrap onto following lines
     case scroll     // one line, the view scrolls sideways
     case truncate   // one line, cut off with "…" (side by side without wrapping)
+}
 
-    /// Let the vertical ScrollView size short lines. Its outer frame includes the
-    /// space occupied by a non-overlay scrollbar, which the document cannot use.
-    func scrollsSideways(contentWidth: CGFloat, viewportWidth: CGFloat) -> Bool {
-        self == .scroll && contentWidth > viewportWidth - visibleScrollerWidth
+/// A bidirectional ScrollView offers its content no proposed width. Use the actual
+/// clip width so row controls fill the window even when a scrollbar takes up space.
+struct DiffContent: ViewModifier {
+    let lineWidth: CGFloat?
+    @State private var visibleWidth: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: lineWidth.map { max($0, visibleWidth) }, alignment: .topLeading)
+            .background {
+                if lineWidth != nil { ClipWidth(width: $visibleWidth) }
+            }
+    }
+}
+
+private struct ClipWidth: NSViewRepresentable {
+    @Binding var width: CGFloat
+
+    func makeNSView(context: Context) -> Observer {
+        let view = Observer()
+        view.report = { width = $0 }
+        return view
+    }
+
+    func updateNSView(_ nsView: Observer, context: Context) {}
+
+    final class Observer: NSView {
+        var report: ((CGFloat) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard window != nil, let clip = enclosingScrollView?.contentView else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(measure),
+                                                   name: NSView.frameDidChangeNotification, object: clip)
+            measure()
+        }
+
+        @objc private func measure() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let scroll = enclosingScrollView else { return }
+                report?(scroll.contentSize.width)
+            }
+        }
     }
 }
 

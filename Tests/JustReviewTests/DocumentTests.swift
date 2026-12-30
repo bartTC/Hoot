@@ -241,16 +241,21 @@ final class DocumentTests: XCTestCase {
 
     @MainActor
     func testUnwrappedCodeOnlyScrollsSidewaysWhenItOverflows() async throws {
+        let code = String(repeating: "let value = 42\n", count: 100) + "// " + String(repeating: "a", count: 90)
+        try await checkScrolling("Example.swift", text: code)
+    }
+
+    @MainActor
+    private func checkScrolling(_ name: String, text: String) async throws {
         _ = NSApplication.shared
         let suite = UUID().uuidString
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { prefs.removePersistentDomain(forName: suite) }
         prefs.set(false, forKey: "wrapLines")
-        let file = root.appendingPathComponent("Example.swift")
+        let file = root.appendingPathComponent(name)
         let store = AnnotationStore.directory(for: file.path)
         defer { try? FileManager.default.removeItem(at: store) }
-        let code = String(repeating: "let value = 42\n", count: 100) + "// " + String(repeating: "a", count: 90)
-        try code.write(to: file, atomically: true, encoding: .utf8)
+        try text.write(to: file, atomically: true, encoding: .utf8)
         let model = RepoModel()
         await model.open(.file(file))
         for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
@@ -265,21 +270,50 @@ final class DocumentTests: XCTestCase {
             if let scroll = view as? NSScrollView { return scroll }
             return view.subviews.compactMap { scrollView(in: $0) }.first
         }
-        for width in [1100.0, 420.0, 1100.0] {
+        host.layoutSubtreeIfNeeded()
+        let scroll = try XCTUnwrap(scrollView(in: host))
+        let content = try XCTUnwrap(scroll.documentView)
+        let sizes: [(CGFloat, NSScroller.Style)] = [
+            (1100, .legacy), (420, .legacy), (420, .overlay), (420, .legacy),
+            (1100, .legacy), (1100, .overlay), (420, .overlay), (1100, .overlay)
+        ]
+        for (width, style) in sizes {
+            scroll.scrollerStyle = style
             window.setContentSize(NSSize(width: width, height: 440))
-            host.layoutSubtreeIfNeeded()
-            let scroll = try XCTUnwrap(scrollView(in: host))
-            scroll.scrollerStyle = .legacy
-            let content = try XCTUnwrap(scroll.documentView)
+            let narrow = width == 420
             for _ in 0..<50 {
-                try await Task.sleep(for: .milliseconds(10))
                 host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(10))
                 if content.frame.height > scroll.contentSize.height,
-                   (content.frame.width > scroll.contentSize.width + 1) == (width == 420) { break }
+                   (narrow ? content.frame.width > scroll.contentSize.width + 1
+                               : abs(content.frame.width - scroll.contentSize.width) <= 1) { break }
             }
             XCTAssertGreaterThan(content.frame.height, scroll.contentSize.height)
-            XCTAssertEqual(content.frame.width > scroll.contentSize.width + 1, width == 420)
-            XCTAssertEqual(scroll.hasHorizontalScroller && scroll.horizontalScroller?.isHidden == false, width == 420)
+            let overflow = content.frame.width - scroll.contentSize.width
+            XCTAssertEqual(overflow > 1, narrow)
+            if !narrow {
+                XCTAssertEqual(content.frame.width, scroll.contentSize.width, accuracy: 1)
+            }
+            if style == .legacy {
+                XCTAssertEqual(scroll.hasHorizontalScroller && scroll.horizontalScroller?.isHidden == false, narrow)
+            }
+            if narrow {
+                let bar = try XCTUnwrap(scroll.horizontalScroller)
+                XCTAssertTrue(scroll.hasHorizontalScroller)
+                XCTAssertGreaterThan(bar.frame.width, 0)
+                XCTAssertLessThan(bar.knobProportion, 1)
+                if style == .legacy {
+                    XCTAssertGreaterThan(bar.frame.height, 0)
+                    XCTAssertGreaterThanOrEqual(bar.frame.minY, scroll.contentView.frame.maxY)
+                    XCTAssertLessThanOrEqual(bar.frame.maxY, scroll.bounds.maxY)
+                }
+                scroll.contentView.scroll(to: NSPoint(x: overflow, y: 0))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                XCTAssertEqual(scroll.documentVisibleRect.maxX, content.frame.maxX, accuracy: 1)
+                XCTAssertEqual(bar.doubleValue, 1, accuracy: 0.01)
+            } else {
+                XCTAssertEqual(scroll.documentVisibleRect.minX, 0, accuracy: 1)
+            }
         }
     }
 

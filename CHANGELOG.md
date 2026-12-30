@@ -31,6 +31,7 @@ All notable changes to JustReview. The format follows
 
 ### Fixed
 
+- Keep the horizontal scrollbar available for long lines and the column guide visible in wide windows.
 - The start screen always shows Open Recent next to Open, including when the list is empty.
 - Code views no longer scroll sideways just to accommodate the vertical scrollbar.
 - Scrolling a standalone document no longer draws sharp text over the toolbar title.

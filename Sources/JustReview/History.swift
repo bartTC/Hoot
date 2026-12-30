@@ -189,7 +189,7 @@ struct CommitDetailView: View {
         return VStack(spacing: 0) {
             Divider()
             GeometryReader { viewport in
-                let scrollsSideways = lineMode.scrollsSideways(contentWidth: contentWidth, viewportWidth: viewport.size.width)
+                let scrollsSideways = lineMode == .scroll
                 ScrollViewReader { proxy in
                 ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -218,8 +218,7 @@ struct CommitDetailView: View {
                     .environment(\.markdownWidth, MarkdownRenderer.contentWidth(
                         in: viewport.size.width, gutter: gutter, layout: mode, blame: nil,
                         fullWidth: fullWidthMarkdown))
-                    .frame(width: scrollsSideways ? contentWidth : nil,
-                           alignment: .topLeading)
+                    .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil))
                 }
                 .defaultScrollAnchor(.topLeading)
                 // Where the content is scrolled to sideways (headers follow it); only tracked while
