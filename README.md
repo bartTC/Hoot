@@ -1,4 +1,4 @@
-# ![Hoot — See what changed.](.github/hoot-header.svg)
+![Hoot — See what changed.](.github/hoot-header.svg)
 
 Hoot is a native Mac app for reviewing diffs, reading Markdown and annotating files. You can
 copy your notes and paste them into any AI coding agent. It works with Git repositories,
