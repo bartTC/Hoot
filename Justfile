@@ -40,7 +40,7 @@ notary-setup:
 
 # Build, sign, notarize and zip the tagged commit
 release tag:
-    ./scripts/release.sh {{tag}}
+    ./Scripts/release.sh {{tag}}
 
 # Create the GitHub release with the notarized zip
 publish tag:

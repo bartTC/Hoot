@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds a signed, notarized release zip of the tagged commit.
 #
-# Usage: scripts/release.sh v1.2.0
+# Usage: Scripts/release.sh v1.2.0
 #
 # Needs the "Developer ID Application" certificate in the keychain, and notarization
 # credentials: either a keychain profile (once: `just notary-setup`) or APPLE_ID,
@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag="${1:?usage: scripts/release.sh vX.Y.Z}"
+tag="${1:?usage: Scripts/release.sh vX.Y.Z}"
 [ -f .env ] && { set -a; source .env; set +a; }
 
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "No tag $tag (git tag $tag)"; exit 1; }
