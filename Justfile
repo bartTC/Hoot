@@ -13,6 +13,14 @@ build quicklook="no":
         echo "Registered Hoot Quick Look"; \
     fi
 
+# Build build/Hoot.app and start it. A running Hoot is quit first, so the new build is the one that opens.
+run: build
+    #!/bin/bash
+    set -euo pipefail
+    pkill -x Hoot || true
+    while pgrep -x Hoot >/dev/null; do sleep 0.1; done
+    open build/Hoot.app
+
 # Run the Hoot and Quick Look tests.
 test:
     swift test
