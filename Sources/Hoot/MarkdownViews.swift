@@ -334,7 +334,7 @@ extension View {
                                                     blame: blame, limit: limit)
         let side = measure + gutter + MarkdownCell.markerWidth + MarkdownCell.margins
         let row = layout == .split ? 2 * side + 1 : side
-        return environment(\.markdownWidth, measure)
+        return modifier(MarkdownSettings()).environment(\.markdownWidth, measure)
             .environment(\.markdownRowWidth, limit.isFinite ? row : .infinity)
     }
 }
@@ -490,7 +490,7 @@ private struct MarkdownCell: View {
     static let margins: CGFloat = 14 + 16
     var body: some View {
         let numberTint = DiffStyle.gutterText(row.change)
-        let block = HStack(alignment: alignment, spacing: 0) {
+        let block = HStack(alignment: row.gutterAlignment, spacing: 0) {
             LineNumber(number: number, width: gutter, tint: numberTint)
             Text(DiffStyle.marker(row.change))
                 .foregroundStyle(numberTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
@@ -523,16 +523,17 @@ private struct MarkdownCell: View {
     private func findSlot(cell: Int = 0) -> FindSlot {
         .side(column, of: rowID, in: path, unchanged: row.change == .context, cell: cell)
     }
+}
 
+private extension MarkdownRow {
     /// The line number stands on the block's first line of text.
-    private var alignment: VerticalAlignment {
-        switch row.content {
+    var gutterAlignment: VerticalAlignment {
+        switch content {
         case .text, .code, .tableRow, .properties: .firstTextBaseline
         case .rule: .center
         case .image: .top
         }
     }
-
 }
 
 /// A picture in a Markdown file. Files of the repository are shown; pictures from elsewhere
@@ -582,5 +583,25 @@ private struct MarkdownImage: View {
         let url = base.appendingPathComponent(relative).standardizedFileURL
         guard url.path.hasPrefix(root.standardizedFileURL.path + "/") else { return nil }
         return url
+    }
+}
+
+/// The same block and baseline as MarkdownCell, without Find, gestures or notes.
+struct MarkdownMeasure: View {
+    @Environment(\.markdownWidth) private var width
+    @Environment(\.diffLinePadding) private var linePadding
+    let row: MarkdownRow
+    let gutter: CGFloat
+    var body: some View {
+        HStack(alignment: row.gutterAlignment, spacing: 0) {
+            Text(DiffStyle.marker(row.change)).frame(width: gutter + MarkdownCell.markerWidth)
+            MarkdownBlock(row: row, width: width, linePadding: linePadding) { text, cell in
+                Text(text)
+            } picture: { _, _ in EmptyView() }
+            .padding(.leading, 14)
+            .padding(.trailing, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .modifier(MarkdownReadingColumn())
     }
 }

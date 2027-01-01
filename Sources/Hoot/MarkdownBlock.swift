@@ -1,5 +1,28 @@
 import SwiftUI
 
+struct MarkdownFonts {
+    var family = ""
+    var textSize = FontPrefs.defaultMarkdownSize
+    var lineHeight = FontPrefs.defaultMarkdownLineHeight
+    var codeFamily = ""
+}
+
+extension EnvironmentValues {
+    @Entry var markdownFonts = MarkdownFonts()
+}
+
+struct MarkdownSettings: ViewModifier {
+    @AppStorage(FontPrefs.markdownFamily) private var family = ""
+    @AppStorage(FontPrefs.markdownSize) private var textSize = FontPrefs.defaultMarkdownSize
+    @AppStorage(FontPrefs.markdownLineHeight) private var lineHeight = FontPrefs.defaultMarkdownLineHeight
+    @AppStorage(FontPrefs.diffFamily) private var codeFamily = ""
+
+    func body(content: Content) -> some View {
+        content.environment(\.markdownFonts, MarkdownFonts(family: family, textSize: textSize,
+                                                            lineHeight: lineHeight, codeFamily: codeFamily))
+    }
+}
+
 /// The app adds Find matches and local images. Quick Look only receives the document itself.
 struct MarkdownBlock<Label: View, Picture: View>: View {
     let row: MarkdownRow
@@ -7,10 +30,11 @@ struct MarkdownBlock<Label: View, Picture: View>: View {
     let linePadding: CGFloat
     @ViewBuilder let label: (AttributedString, Int) -> Label
     @ViewBuilder let picture: (String, String) -> Picture
-    @AppStorage(FontPrefs.markdownFamily) private var family = ""
-    @AppStorage(FontPrefs.markdownSize) private var textSize = FontPrefs.defaultMarkdownSize
-    @AppStorage(FontPrefs.markdownLineHeight) private var lineHeight = FontPrefs.defaultMarkdownLineHeight
-    @AppStorage(FontPrefs.diffFamily) private var codeFamily = ""
+    @Environment(\.markdownFonts) private var fonts
+    private var family: String { fonts.family }
+    private var textSize: Double { fonts.textSize }
+    private var lineHeight: Double { fonts.lineHeight }
+    private var codeFamily: String { fonts.codeFamily }
 
     /// How far a list level is indented; its bullet or number stands in that space.
     private static var listIndent: CGFloat { 24 }
@@ -164,7 +188,7 @@ struct MarkdownBlock<Label: View, Picture: View>: View {
     /// font, would otherwise replace with the system's monospaced one).
     private func withCodeFont(_ text: AttributedString, textSize: Double) -> AttributedString {
         var result = text
-        let font = Font(FontPrefs.markdownCodeFont(family: codeFamily, textSize: textSize) as CTFont)
+        lazy var font = Font(FontPrefs.markdownCodeFont(family: codeFamily, textSize: textSize) as CTFont)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             result[run.range].font = font
         }

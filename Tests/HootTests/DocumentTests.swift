@@ -95,6 +95,14 @@ final class DocumentTests: XCTestCase {
             XCTAssertTrue(rendering.canReuse(file.diff, for: file.change, raw: file.diff.rawText))
             XCTAssertFalse(rendering.canReuse(file.diff, for: file.change, raw: "different"))
         }
+        model.selection = "B.txt"
+        model.reloadDiff()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(model.rendered)
+        model.setShowsAllChanges(false)
+        for _ in 0..<150 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.rendered?.changeID, "B.txt")
+        XCTAssertEqual(model.rendered?.lineTexts[LineKey(side: .added, line: 1)], "untracked")
     }
 
     func testOpeningARepositoryAndItemsInsideIt() throws {
@@ -291,6 +299,101 @@ final class DocumentTests: XCTestCase {
             XCTAssertEqual(page.frame.height, height, accuracy: 1)
             XCTAssertEqual(scroll.contentView.bounds.minY, (height - scroll.contentView.bounds.height) * fraction, accuracy: 1)
         }
+    }
+
+    @MainActor
+    func testPageRewrapsOnceAfterSidebarResize() async throws {
+        _ = NSApplication.shared
+        var widths: [CGFloat] = []
+        let host = NSHostingView(rootView: PageViewport { width in
+            Color.clear.onChange(of: width, initial: true) { widths.append(width) }
+        })
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 320),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(30))
+        widths.removeAll()
+        for width in [820, 730, 640, 550] {
+            window.setContentSize(NSSize(width: width, height: 320))
+            host.layoutSubtreeIfNeeded()
+        }
+        for _ in 0..<50 where widths.last != 550 {
+            try await Task.sleep(for: .milliseconds(10))
+            host.layoutSubtreeIfNeeded()
+        }
+        XCTAssertEqual(widths, [550])
+    }
+
+    @MainActor
+    func testDistantMarkdownRowsKeepScrollTargetsAndHeight() async throws {
+        _ = NSApplication.shared
+        let model = RepoModel(annotationLibrary: library)
+        let paragraphs = (0..<300).map { i in
+            i < 150 ? "Short \(i)" : String(repeating: "A long **paragraph** with `code`. ", count: 10)
+        }
+        let source = paragraphs.joined(separator: "\n\n")
+        let raw = "@@ -1,599 +1,599 @@\n" + source.components(separatedBy: "\n").map { " " + $0 + "\n" }.joined()
+        let files = try ["first.md", "last.md"].map { path in
+            var diff = DiffRenderer.render(raw, changeID: path, tabWidth: 4, showHunkHeaders: false)
+            diff.markdown = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: nil, new: source,
+                                                                    style: .init(tabWidth: 4, dark: false)))
+            return CommitFile(change: FileChange(status: "M", path: path, oldPath: nil), diff: diff)
+        }
+        var reader: ScrollViewProxy?
+        let host = NSHostingView(rootView: ScrollViewReader { proxy in
+            ScrollView {
+                DiffPage(files: files) { file in
+                    if let document = file.diff.markdown {
+                        MarkdownPageRows(model: model, document: document, path: file.id, layout: .unified,
+                                         gutter: 40, context: 3)
+                    }
+                } header: { Text($0.id).frame(height: 32) }
+                .coordinateSpace(.named(DiffLines.space))
+                .markdownLayout(in: 540, gutter: 40, layout: .unified, blame: nil, limit: 520)
+            }.onAppear { reader = proxy }
+        })
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 320),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        func scrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            return view.subviews.compactMap { scrollView(in: $0) }.first
+        }
+        host.layoutSubtreeIfNeeded()
+        let scroll = try XCTUnwrap(scrollView(in: host))
+        let page = try XCTUnwrap(scroll.documentView)
+        let height = page.frame.height
+        try await Task.sleep(for: .milliseconds(30))
+        let proxy = try XCTUnwrap(reader)
+        for (path, row) in [("last.md", 284), ("first.md", 40), ("last.md", 151)] {
+            let slot = LineSlot(path: path, rowID: row, column: 0)
+            XCTAssertNil(model.lineFrames[slot])
+            proxy.scrollTo(PageRowID(path: path, row: row), anchor: .center)
+            for _ in 0..<50 where model.lineFrames[slot] == nil {
+                try await Task.sleep(for: .milliseconds(10))
+                host.layoutSubtreeIfNeeded()
+            }
+            let frame = try XCTUnwrap(model.lineFrames[slot]?.frame)
+            XCTAssertEqual(frame.midY, scroll.contentView.bounds.midY, accuracy: 2)
+            XCTAssertEqual(page.frame.height, height, accuracy: 1)
+            XCTAssertLessThan(model.lineFrames.count, 100)
+        }
+    }
+
+    func testMarkdownMatchesRepeatedBlocksInOrderAndKeepsFormattingChanges() throws {
+        let old = ["- skip", "- first", "- again", "- again", "- **last**"]
+        let new = ["- again", "- first", "- again", "- last"]
+        let raw = "@@ -1,5 +1,4 @@\n" + old.map { "-\($0)\n" }.joined() + new.map { "+\($0)\n" }.joined()
+        let diff = DiffRenderer.render(raw, changeID: "notes.md", tabWidth: 4, showHunkHeaders: false)
+        let document = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: old.joined(separator: "\n"),
+            new: new.joined(separator: "\n"), style: .init(tabWidth: 4, dark: false)))
+        XCTAssertEqual(document.rows.filter(\.isOld).map(\.lines.lowerBound), [1, 4, 5])
+        XCTAssertEqual(document.rows.filter { !$0.isOld }.map(\.source), new)
     }
 
     func testUnfoldDurationUsesAllHiddenLinesAndStaysBounded() {

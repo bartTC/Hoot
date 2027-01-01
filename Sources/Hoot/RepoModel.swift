@@ -481,6 +481,9 @@ final class RepoModel: ObservableObject {
     }
 
     private func loadDiff() {
+        // Selecting a file on the page just scrolls to it. Its diff and blame
+        // are already part of the page, including on a refresh.
+        guard !showsAllChanges else { return }
         loadBlame()
         diffGeneration += 1
         let generation = diffGeneration
@@ -529,7 +532,19 @@ extension RepoModel {
         allChanges = nil
         allChangesError = nil
         allChangesGeneration += 1
-        if on { loadAllChanges() } else { loadAllBlame() }
+        if on {
+            clearSingleFile()
+            loadAllChanges()
+        } else {
+            loadDiff()
+        }
+    }
+
+    private func clearSingleFile() {
+        diffGeneration += 1
+        blameGeneration += 1
+        rendered = nil
+        blame = nil
     }
 
     /// One page is for an overview of a small change. More files or diff lines than this are
@@ -545,7 +560,9 @@ extension RepoModel {
         tooManyChanges = tooMany
         if tooMany {
             allChanges = nil
-            loadAllBlame()
+            loadDiff()
+        } else {
+            clearSingleFile()
         }
     }
 
@@ -702,6 +719,7 @@ extension RepoModel {
     /// Loads blame for the shown file (HEAD version), from the cache when HEAD hasn't moved.
     func loadBlame() {
         loadAllBlame()
+        guard !showsAllChanges else { return }
         blameGeneration += 1
         let generation = blameGeneration
         guard isRepository, UserDefaults.standard.bool(forKey: Self.showBlameKey), let root, let change = selectedChange,

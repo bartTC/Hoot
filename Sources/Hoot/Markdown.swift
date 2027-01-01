@@ -167,7 +167,7 @@ extension MarkdownDocument {
 }
 
 struct MarkdownRow: Identifiable {
-    enum TextStyle: Equatable {
+    enum TextStyle: Hashable {
         case body
         case heading(Int)
         /// The term of a definition list.
@@ -175,7 +175,7 @@ struct MarkdownRow: Identifiable {
     }
 
     /// What stands in front of a list item's first paragraph.
-    enum Marker: Equatable {
+    enum Marker: Hashable {
         case bullet
         case number(Int)
         case task(done: Bool)
@@ -893,9 +893,21 @@ enum MarkdownRenderer {
             // Old blocks that are among the new ones as they are, in the same order.
             var olds: [Int] = []
             var matched = Set<Int>()
+            // Index each run once. A rewritten list used to scan all new items for
+            // every old one. Pop from the end to keep the earliest in-order match.
+            var positions: [Appearance: [Int]] = [:]
+            for new in (j..<k).reversed() {
+                if let key = Appearance(entries[new].block) {
+                    positions[key, default: []].append(new)
+                }
+            }
             var from = j
             for old in i..<j {
-                if let match = (from..<k).first(where: { reads(entries[old].block, like: entries[$0].block) }) {
+                guard let key = Appearance(entries[old].block) else { olds.append(old); continue }
+                while let first = positions[key]?.last, first < from {
+                    positions[key]?.removeLast()
+                }
+                if let match = positions[key]?.popLast() {
                     drop.insert(old)
                     matched.insert(match)
                     from = match + 1
@@ -927,16 +939,34 @@ enum MarkdownRenderer {
         return entries.enumerated().filter { !drop.contains($0.offset) }.map(\.element)
     }
 
-    /// Whether two blocks look the same on screen.
-    private static func reads(_ a: Block, like b: Block) -> Bool {
-        guard a.marker == b.marker, a.listDepth == b.listDepth, a.quoteDepth == b.quoteDepth else { return false }
-        switch (a.content, b.content) {
-        case (.text(let x, let styleX), .text(let y, let styleY)): return x == y && styleX == styleY
-        case (.code(let x, _), .code(let y, _)): return x == y
-        case (.tableRow(let x, let headerX, _, _), .tableRow(let y, let headerY, _, _)): return x == y && headerX == headerY
-        case (.rule, .rule): return true
-        case (.image(let x, let altX), .image(let y, let altY)): return x == y && altX == altY
-        default: return false
+    /// Only the visible parts of a block matter when matching it across versions.
+    /// Ignore source positions, code fences and the table's other rows.
+    private struct Appearance: Hashable {
+        enum Content: Hashable {
+            case text(AttributedString, MarkdownRow.TextStyle)
+            case code(AttributedString)
+            case tableRow([AttributedString], Bool)
+            case rule
+            case image(String, String)
+        }
+
+        let marker: MarkdownRow.Marker?
+        let listDepth: Int
+        let quoteDepth: Int
+        let content: Content
+
+        init?(_ block: Block) {
+            marker = block.marker
+            listDepth = block.listDepth
+            quoteDepth = block.quoteDepth
+            switch block.content {
+            case .text(let text, let style): content = .text(text, style)
+            case .code(let text, _): content = .code(text)
+            case .tableRow(let cells, let header, _, _): content = .tableRow(cells, header)
+            case .rule: content = .rule
+            case .image(let source, let alt): content = .image(source, alt)
+            case .properties: return nil
+            }
         }
     }
 

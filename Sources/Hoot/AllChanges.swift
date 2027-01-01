@@ -13,6 +13,31 @@ struct PageRow<Row: Identifiable>: Identifiable where Row.ID == Int {
     var id: PageRowID { PageRowID(path: path, row: row.id) }
 }
 
+/// A sidebar animation proposes a different width every frame. Keep the last
+/// layout while the divider is moving, then wrap all files at the final width.
+struct PageViewport<Content: View>: View {
+    @ViewBuilder let content: (CGFloat) -> Content
+    @State private var width: CGFloat?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let proposed = proxy.size.width
+            let current = width ?? proposed
+            content(current)
+                .frame(width: current)
+                .task(id: proposed) {
+                    guard proposed > 0, proposed != width else { return }
+                    if width != nil {
+                        do { try await Task.sleep(for: .milliseconds(70)) }
+                        catch { return }
+                    }
+                    width = proposed
+                }
+        }
+        .clipped()
+    }
+}
+
 /// Keep the measurements of Markdown paragraphs separate from those of code lines.
 /// Otherwise a single lazy stack extrapolates one paragraph's height to the rest of the page.
 struct DiffPage<Content: View, Header: View>: View {
@@ -40,6 +65,8 @@ struct DiffPage<Content: View, Header: View>: View {
                 }
             }
             .environment(\.pageRowLimit, limit)
+            // The lighter text layout can cover more rows before falling back to lazy layout.
+            .environment(\.markdownMeasureLimit, 2048 / files.count)
         } else {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 ForEach(files) { file in
@@ -68,6 +95,7 @@ private struct PinnedFileHeader<Header: View>: View {
 
 extension EnvironmentValues {
     @Entry fileprivate var pageRowLimit = 128
+    @Entry fileprivate var markdownMeasureLimit = 128
 }
 
 /// Count the rows that actually participate in layout. A folded chapter counts once.
@@ -80,18 +108,69 @@ struct MarkdownPageRows: View {
     let context: Int
     var commit: String? = nil
     @Environment(\.pageRowLimit) private var limit
+    @Environment(\.markdownMeasureLimit) private var measureLimit
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    private let batchSize = 8
 
     var body: some View {
         switch layout {
         case .unified:
-            rows(model.markdownItems(document, path: path, context: context, commit: commit)) {
-                MarkdownRowView(model: model, path: path, row: $0, gutter: gutter)
+            let items = model.markdownItems(document, path: path, context: context, commit: commit)
+            if items.count > batchSize, items.count <= measureLimit, !voiceOver {
+                measuredRows(items)
+            } else {
+                rows(items) { MarkdownRowView(model: model, path: path, row: $0, gutter: gutter) }
             }
         case .split:
             rows(model.markdownSplitItems(document, path: path, context: context, commit: commit)) {
                 MarkdownSplitRowView(model: model, path: path, row: $0, gutter: gutter)
             }
         }
+    }
+
+    /// Measure the text at its actual width. Keep the scroll targets in that
+    /// layout even when the interactive rows are far outside the viewport.
+    private func measuredRows(_ items: [MarkdownItem<MarkdownRow>]) -> some View {
+        let rows = items.map { PageRow(path: path, row: $0) }
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(stride(from: 0, to: rows.count, by: batchSize)), id: \.self) { start in
+                let part = rows[start..<min(start + batchSize, rows.count)]
+                let blocks = part.compactMap { item -> PageRow<MarkdownRow>? in
+                    guard case .row(let row) = item.row, canMeasure(row) else { return nil }
+                    return PageRow(path: path, row: row)
+                }
+                if blocks.count == part.count {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(blocks) { MarkdownMeasure(row: $0.row, gutter: gutter) }
+                    }
+                    .hidden()
+                    .overlay {
+                        PageBatch {
+                            ForEach(blocks, id: \.row.id) {
+                                MarkdownRowView(model: model, path: path, row: $0.row, gutter: gutter)
+                            }
+                        }
+                    }
+                } else {
+                    ForEach(part) { item in
+                        switch item.row {
+                        case .row(let row):
+                            MarkdownRowView(model: model, path: path, row: row, gutter: gutter)
+                        case .fold(let fold):
+                            MarkdownFoldView(model: model, path: path, commit: commit, fold: fold, gutter: gutter,
+                                             document: document, layout: layout)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Keep notes, open editors, and asynchronous image loads in the normal layout.
+    private func canMeasure(_ row: MarkdownRow) -> Bool {
+        if case .image = row.content { return false }
+        return commit != nil || (model.editing == nil && model.annotations.isEmpty)
+            || model.noteItems(path: path, lines: row.noteLines, oldSide: row.isOld).isEmpty
     }
 
     private func rows<Row, Block: View>(_ items: [MarkdownItem<Row>],
@@ -106,6 +185,25 @@ struct MarkdownPageRows: View {
                 }
             }
         }
+    }
+}
+
+/// Only the overlay tracks scrolling. Preparing the next few rows ahead of the
+/// viewport keeps pointer handling local without resizing the scroll document.
+private struct PageBatch<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var near = false
+
+    var body: some View {
+        Color.clear
+            .overlay(alignment: .topLeading) {
+                if near { VStack(alignment: .leading, spacing: 0, content: content) }
+            }
+            .onGeometryChange(for: Bool.self) { proxy in
+                guard let height = proxy.bounds(of: .scrollView)?.height else { return true }
+                let rect = proxy.frame(in: .scrollView)
+                return rect.maxY >= -height / 2 && rect.minY <= height * 1.5
+            } action: { near = $0 }
     }
 }
 
@@ -206,30 +304,30 @@ struct AllChangesView: View {
         // the content scroll under the (transparent) toolbar.
         return VStack(spacing: 0) {
             Divider()
-            GeometryReader { viewport in
+            PageViewport { viewportWidth in
                 let scrollsSideways = lineMode == .scroll
                 ScrollViewReader { proxy in
                     ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
                         DiffPage(files: files) { file in
                             fileNote(file)
                                 .stayInView(scrollsSideways, scrollX: scrollX.value,
-                                            viewportWidth: viewport.size.width)
+                                            viewportWidth: viewportWidth)
                             if !collapsed.value.contains(file.id) {
                                 fileContent(file, gutter: gutter)
                             }
                         } header: { file in
                             header(file)
                                 .stayInView(scrollsSideways, scrollX: scrollX.value,
-                                            viewportWidth: viewport.size.width)
+                                            viewportWidth: viewportWidth)
                         }
                         .coordinateSpace(.named(DiffLines.space))
                         .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
                                        column: column, theme: theme, lineMode: lineMode)
                         .environment(\.diffBlameWidth, blameWidth)
-                        .markdownLayout(in: viewport.size.width, gutter: gutter, layout: mode,
+                        .markdownLayout(in: viewportWidth, gutter: gutter, layout: mode,
                                         blame: blameWidth, limit: markdownColumn.limit)
                         .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
-                                              viewportWidth: viewport.size.width))
+                                              viewportWidth: viewportWidth))
                     }
                     .defaultScrollAnchor(.topLeading)
                     // Only the horizontal offset: vertical scrolling shouldn't redraw anything.

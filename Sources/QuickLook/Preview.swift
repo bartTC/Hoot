@@ -28,6 +28,7 @@ struct Preview: View {
                 }
             }
         }
+        .modifier(MarkdownSettings())
         .font(Font(font as CTFont))
         .foregroundStyle(Color(nsColor: theme.text ?? .labelColor))
         .background(Color(nsColor: theme.background ?? .textBackgroundColor))

@@ -180,13 +180,13 @@ struct CommitDetailView: View {
         // the content scroll under the (transparent) toolbar.
         return VStack(spacing: 0) {
             Divider()
-            GeometryReader { viewport in
+            PageViewport { viewportWidth in
                 let scrollsSideways = lineMode == .scroll
                 ScrollViewReader { proxy in
                 ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
                     VStack(alignment: .leading, spacing: 0) {
                         CommitMessageView(commit: commit)
-                            .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewport.size.width)
+                            .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
                         DiffPage(files: commit.files) { file in
                             if !collapsed.value.contains(file.id) {
                                 fileContent(file, gutter: gutter, commit: commit)
@@ -199,16 +199,16 @@ struct CommitDetailView: View {
                                     collapsed.value.insert(file.id)
                                 }
                             }
-                            .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewport.size.width)
+                            .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
                         }
                     }
                     .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
                                    column: column, theme: theme, lineMode: lineMode)
                     .environment(\.diffAnnotatable, false)
-                    .markdownLayout(in: viewport.size.width, gutter: gutter, layout: mode,
+                    .markdownLayout(in: viewportWidth, gutter: gutter, layout: mode,
                                     blame: nil, limit: markdownColumn.limit)
                     .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
-                                          viewportWidth: viewport.size.width))
+                                          viewportWidth: viewportWidth))
                 }
                 .defaultScrollAnchor(.topLeading)
                 // Headers follow horizontal movement. Ignore vertical scrolling to avoid redraws.
