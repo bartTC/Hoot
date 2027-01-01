@@ -709,7 +709,7 @@ struct DiffDetailView: View {
                     if coreText {
                         PageViewport { _ in
                             CoreTextPage(model: model, find: model.find, files: [CommitFile(change: change, diff: diff)],
-                                         commit: nil, collapsed: [], contextLines: contextLines, reader: canvas,
+                                         commit: nil, contextLines: contextLines, reader: canvas,
                                          font: nsFont, lineHeight: lineHeight, gutter: gutter,
                                          markdownGutter: markdownGutter, theme: theme,
                                          wrap: wrapLines, limit: markdownColumn.limit, layout: layout,

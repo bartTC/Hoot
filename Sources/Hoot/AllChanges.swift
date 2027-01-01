@@ -229,8 +229,6 @@ struct AllChangesView: View {
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
-    /// Files folded away by clicking their header.
-    @StateObject private var collapsed = Box<Set<String>>([])
     /// How far the content is scrolled sideways (unwrapped lines); headers move along.
     @StateObject private var scrollX = Box<CGFloat>(0)
     /// Where ⌥⌘↓/↑ continue from: the change last jumped to, or the file last scrolled to.
@@ -297,7 +295,7 @@ struct AllChangesView: View {
         let maxLine = files.map(\.diff.maxLineNumber).max() ?? 0
         let gutter = LineNumber.gutter(maxLine: maxLine, digitWidth: column, visible: showLineNumbers)
         let lineMode: DiffLineMode = wrapLines ? .wrap : (mode == .split ? .truncate : .scroll)
-        let maxColumns = files.longestCodeLine(excluding: collapsed.value)
+        let maxColumns = files.longestCodeLine
         // Blame column: for every file, so the code lines up (empty for files not at HEAD).
         let blameWidth: CGFloat? = showBlame ? (size * 15).rounded() : nil
         let contentWidth = (blameWidth ?? 0) + gutter * 2 + 16 + column + CGFloat(maxColumns) * column + 16
@@ -313,7 +311,7 @@ struct AllChangesView: View {
                     Group {
                         if coreText {
                             CoreTextPage(model: model, find: model.find, files: files, commit: nil,
-                                         collapsed: collapsed.value, contextLines: contextLines, reader: canvas,
+                                         contextLines: contextLines, reader: canvas,
                                          font: nsFont, lineHeight: lineHeight, gutter: gutter,
                                          markdownGutter: markdownColumn.gutter(gutter), theme: theme,
                                          wrap: wrapLines, limit: markdownColumn.limit, layout: mode,
@@ -327,9 +325,7 @@ struct AllChangesView: View {
                                     fileNote(file)
                                         .stayInView(scrollsSideways, scrollX: scrollX.value,
                                                     viewportWidth: viewportWidth)
-                                    if !collapsed.value.contains(file.id) {
-                                        fileContent(file, gutter: gutter)
-                                    }
+                                    fileContent(file, gutter: gutter)
                                 } header: { file in
                                     header(file)
                                         .stayInView(scrollsSideways, scrollX: scrollX.value,
@@ -365,7 +361,6 @@ struct AllChangesView: View {
                     }
                     .onFindReveal(model.find) { match in
                         guard let file = files.first(where: { $0.id == match.slot.file }) else { return }
-                        collapsed.value.remove(file.id)
                         // A match in folded-away text of a rendered Markdown file: unfold it.
                         if let markdown = file.diff.markdown {
                             model.unfoldMarkdown(row: match.slot.row, of: markdown, path: file.change.path,
@@ -384,23 +379,13 @@ struct AllChangesView: View {
 
     private func header(_ file: CommitFile) -> some View {
         let anchor = NoteAnchor(path: file.change.path)
-        return DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id),
-                              toggle: { toggle(file.id) },
+        return DiffFileHeader(file: file,
                               annotation: (model.annotation(at: anchor) != nil, { model.beginEditing(anchor) }),
                               jump: FileJumpMenu(model: model, change: file.change))
             .contextMenu { FileOpenMenuItems(root: model.root, path: file.change.path) }
     }
 
-    private func toggle(_ file: String) {
-        if collapsed.value.contains(file) {
-            collapsed.value.remove(file)
-        } else {
-            collapsed.value.insert(file)
-        }
-    }
-
-    /// The note on the whole file (or its open editor), under the file's header; it stays when
-    /// the file is folded away.
+    /// The note on the whole file (or its open editor) under the file's header.
     @ViewBuilder
     private func fileNote(_ file: CommitFile) -> some View {
         let anchor = NoteAnchor(path: file.change.path)
@@ -489,7 +474,6 @@ struct AllChangesView: View {
             }
         }
         guard let row else { return }
-        collapsed.value.remove(file.id)
         scroll(proxy, to: PageRowID(path: file.id, row: row), anchor: .leading)
     }
 
@@ -497,7 +481,7 @@ struct AllChangesView: View {
     private func jump(_ proxy: PageReader, files: [CommitFile]) {
         guard let request = model.changeJump else { return }
         model.changeJump = nil
-        let shown = files.filter { !collapsed.value.contains($0.id) && !$0.diff.isBinary }
+        let shown = files.filter { !$0.diff.isBinary }
         let starts = shown.flatMap { file in
             DiffDetailView.changeStarts(file.diff, layout: mode).map { PageRowID(path: file.id, row: $0) }
         }

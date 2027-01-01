@@ -113,8 +113,6 @@ struct CommitDetailView: View {
     @AppStorage(ThemePrefs.lightKey) private var lightTheme = ThemeStore.defaultLight
     @AppStorage(ThemePrefs.darkKey) private var darkTheme = ThemeStore.defaultDark
     @Environment(\.colorScheme) private var colorScheme
-    /// Files folded away by clicking their header.
-    @StateObject private var collapsed = Box<Set<String>>([])
     /// How far the content is scrolled sideways (unwrapped lines); headers move along.
     @StateObject private var scrollX = Box<CGFloat>(0)
 
@@ -135,7 +133,6 @@ struct CommitDetailView: View {
         detail
             .findContent(model.find, files: findFiles)
             .onChange(of: model.selectedCommit) {
-                collapsed.value = []
                 scrollX.value = 0   // the new commit starts scrolled to the left edge
             }
             .onChange(of: tabWidth) { model.reloadDiff() }
@@ -174,7 +171,7 @@ struct CommitDetailView: View {
         let maxLine = commit.files.map(\.diff.maxLineNumber).max() ?? 0
         let gutter = LineNumber.gutter(maxLine: maxLine, digitWidth: column, visible: showLineNumbers)
         let lineMode: DiffLineMode = wrapLines ? .wrap : (mode == .split ? .truncate : .scroll)
-        let maxColumns = commit.files.longestCodeLine(excluding: collapsed.value)
+        let maxColumns = commit.files.longestCodeLine
         let contentWidth = gutter * 2 + 16 + column + CGFloat(maxColumns) * column + 16
 
 
@@ -189,7 +186,7 @@ struct CommitDetailView: View {
                     Group {
                         if coreText {
                             CoreTextPage(model: model, find: model.find, files: commit.files, commit: commit,
-                                         collapsed: collapsed.value, contextLines: contextLines, reader: canvas,
+                                         contextLines: contextLines, reader: canvas,
                                          font: nsFont, lineHeight: lineHeight, gutter: gutter,
                                          markdownGutter: markdownColumn.gutter(gutter), theme: theme,
                                          wrap: wrapLines, limit: markdownColumn.limit, layout: mode) { file in
@@ -202,9 +199,7 @@ struct CommitDetailView: View {
                                     CommitMessageView(commit: commit)
                                         .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
                                     DiffPage(files: commit.files) { file in
-                                        if !collapsed.value.contains(file.id) {
-                                            fileContent(file, gutter: gutter, commit: commit)
-                                        }
+                                        fileContent(file, gutter: gutter, commit: commit)
                                     } header: { file in
                                         header(file, in: commit, proxy: proxy)
                                             .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
@@ -234,7 +229,6 @@ struct CommitDetailView: View {
                     }
                     .onFindReveal(model.find) { match in
                         guard let file = commit.files.first(where: { $0.id == match.slot.file }) else { return }
-                        collapsed.value.remove(file.id)
                         // A match in folded-away text of a rendered Markdown file: unfold it.
                         if let markdown = file.diff.markdown {
                             model.unfoldMarkdown(row: match.slot.row, of: markdown, path: file.change.path,
@@ -261,9 +255,7 @@ struct CommitDetailView: View {
                 withAnimation { proxy.scrollTo(path, anchor: .topLeading) }
             }
         }
-        return DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id), toggle: {
-            if !collapsed.value.insert(file.id).inserted { collapsed.value.remove(file.id) }
-        }, jump: menu)
+        return DiffFileHeader(file: file, jump: menu)
     }
 
     @ViewBuilder
@@ -359,12 +351,9 @@ struct CommitMessageView: View {
     }
 }
 
-/// A file's header where several files' diffs follow one another (a commit, or all changes on
-/// one page); stays pinned while its diff scrolls by. Click to fold it away.
+/// The file header stays pinned while its diff scrolls by in Changes and History.
 struct DiffFileHeader: View {
     let file: CommitFile
-    let collapsed: Bool
-    let toggle: () -> Void
     /// Where files can be annotated: whether this one has a note, and what the button does.
     var annotation: (exists: Bool, begin: () -> Void)? = nil
     var jump: FileJumpMenu? = nil
@@ -372,10 +361,6 @@ struct DiffFileHeader: View {
     var body: some View {
         let change = file.change
         HStack(spacing: 8) {
-            Image(systemName: "chevron.down")
-                .rotationEffect(.degrees(collapsed ? -90 : 0))
-                .foregroundStyle(.secondary)
-                .frame(width: 12)
             if let old = change.oldPath {
                 Text(old).foregroundStyle(.secondary)
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
@@ -413,7 +398,5 @@ struct DiffFileHeader: View {
         .overlay(alignment: .top) { Divider() }
         .overlay(alignment: .bottom) { Divider() }
         .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
-        .help(collapsed ? "Click to show this file’s changes" : "Click to fold away this file’s changes")
     }
 }

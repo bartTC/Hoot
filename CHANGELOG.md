@@ -14,6 +14,11 @@ All notable changes to Hoot. The format follows
   Markdown** to hide line numbers in Hoot and Quick Look while keeping them
   available in source views.
 
+### Changed
+
+- Files stay expanded in Changes and History. Clicking an empty part of a file
+  header no longer hides the diff.
+
 ## [2.1.0] - 2027-01-01
 
 Hoot can follow the active tab in Rex. Keep the two windows side by side and the

@@ -27,7 +27,6 @@ struct CoreTextPage: NSViewRepresentable {
     @ObservedObject var find: FindState
     let files: [CommitFile]
     let commit: RenderedCommit?
-    let collapsed: Set<String>
     let contextLines: Int
     let reader: CanvasReader
     let font: NSFont
@@ -149,7 +148,7 @@ final class CanvasScrollView: NSScrollView {
         let notes = Dictionary(grouping: page.commit == nil ? model.annotations : [], by: \.path)
         let editing = page.commit == nil ? model.editing : nil
         let files = page.files.map { file in
-            CanvasFileState(path: file.id, render: file.diff.renderID, collapsed: page.collapsed.contains(file.id),
+            CanvasFileState(path: file.id, render: file.diff.renderID,
                             unfolded: model.unfoldedMarkdown[RepoModel.foldsKey(file.id, page.commit?.hash)] ?? [],
                             notes: notes[file.id] ?? [], editing: editing?.note.path == file.id ? editing : nil)
         }
@@ -287,7 +286,6 @@ final class CanvasScrollView: NSScrollView {
                 note(.note(annotation), model: page.model)
             }
         }
-        guard !page.collapsed.contains(file.id) else { return }
         if file.diff.isBinary {
             host(BinaryPreview(root: page.model.root, change: file.change,
                                commit: page.commit.map { ($0.hash, $0.parents.first) }, inline: true))

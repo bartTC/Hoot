@@ -5,7 +5,6 @@ import SwiftUI
 struct CanvasFileState: Equatable {
     let path: String
     let render: UUID
-    let collapsed: Bool
     let unfolded: IndexSet
     let notes: [Annotation]
     let editing: EditSession?

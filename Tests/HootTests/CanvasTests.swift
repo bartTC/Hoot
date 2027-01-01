@@ -78,12 +78,12 @@ final class CanvasTests: XCTestCase {
 
     @MainActor
     private func page(_ files: [CommitFile], model: RepoModel, reader: CanvasReader,
-                      collapsed: Set<String> = [], commit: RenderedCommit? = nil, wrap: Bool = true) -> CoreTextPage {
-        CoreTextPage(model: model, find: model.find, files: files, commit: commit, collapsed: collapsed,
+                      commit: RenderedCommit? = nil, wrap: Bool = true) -> CoreTextPage {
+        CoreTextPage(model: model, find: model.find, files: files, commit: commit,
                      contextLines: 3, reader: reader, font: .monospacedSystemFont(ofSize: 13, weight: .regular),
                      lineHeight: 1.3, gutter: 40, markdownGutter: 40, theme: BuiltinThemes.xcodeLight,
                      wrap: wrap, limit: 520) { file in
-            AnyView(DiffFileHeader(file: file, collapsed: collapsed.contains(file.id), toggle: {}))
+            AnyView(DiffFileHeader(file: file))
         }
     }
 
@@ -149,7 +149,7 @@ final class CanvasTests: XCTestCase {
         guard case .line(let restored) = scroll.index[200].kind else { return XCTFail("Expected paragraph") }
         XCTAssertTrue(restored.text === original.text)
         XCTAssertEqual(scroll.index.height, height)
-        host.rootView = page(files, model: model, reader: reader, collapsed: ["test.md"])
+        host.rootView = page([files[0]], model: model, reader: reader)
         host.layoutSubtreeIfNeeded()
         XCTAssertNil(scroll.index.position(of: id))
         XCTAssertLessThan(scroll.index.height, 200)
@@ -456,8 +456,8 @@ final class CanvasTests: XCTestCase {
         let added = try file("added.md", paragraphs.prefix(40).joined(separator: "\n\n"))
         let changed = try file("added.md", paragraphs.prefix(65).joined(separator: "\n\n"))
         for mode in [DiffMode.unified, .split] {
-            func root(_ files: [CommitFile], collapsed: Set<String> = []) -> CoreTextPage {
-                var view = page(files, model: model, reader: reader, collapsed: collapsed)
+            func root(_ files: [CommitFile]) -> CoreTextPage {
+                var view = page(files, model: model, reader: reader)
                 view.layout = mode
                 return view
             }
@@ -477,8 +477,8 @@ final class CanvasTests: XCTestCase {
                 return scroll.index.edge(row) - scroll.contentView.bounds.minY
             }
             let initial = try distance()
-            func update(_ files: [CommitFile], collapsed: Set<String> = []) throws {
-                host.rootView = root(files, collapsed: collapsed)
+            func update(_ files: [CommitFile]) throws {
+                host.rootView = root(files)
                 host.layoutSubtreeIfNeeded()
                 XCTAssertTrue(scroll.index.section(for: first.id)?.file === markdown)
                 XCTAssertTrue(scroll.index.section(for: second.id)?.file === code)
@@ -494,8 +494,6 @@ final class CanvasTests: XCTestCase {
             try update([first, changed, second])
             XCTAssertFalse(scroll.index.section(for: added.id)?.file === addedLayout)
             XCTAssertGreaterThan(scroll.index.height, originalHeight + addedLayout.index.height)
-            try update([first, changed, second], collapsed: [changed.id])
-            XCTAssertEqual(scroll.index.height, originalHeight + 34)
             try update([first, second])
             XCTAssertNil(scroll.index.section(for: added.id))
             XCTAssertNil(scroll.index.position(of: PageRowID(path: added.id, row: 0)))
@@ -628,7 +626,7 @@ final class CanvasTests: XCTestCase {
                                 UnifiedRowView(model: model, path: file.id, row: $0.row, gutter: 40, blame: nil)
                             }
                         }
-                    } header: { DiffFileHeader(file: $0, collapsed: false, toggle: {}) }
+                    } header: { DiffFileHeader(file: $0) }
                     .coordinateSpace(.named(DiffLines.space))
                     .diffRowsStyle(font: Font(prototype.font as CTFont), size: 13, lineHeight: 1.3,
                                    column: FontPrefs.digitWidth(prototype.font), theme: prototype.theme, lineMode: .wrap)
