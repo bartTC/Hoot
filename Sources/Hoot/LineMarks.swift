@@ -106,6 +106,10 @@ extension RepoModel {
             slot.column == origin.column && slot.path == origin.path
                 && line.frame.minY <= location.y && location.y < line.frame.maxY
         })?.value.target else { return }
+        extendMark(from: origin, to: hit)
+    }
+
+    func extendMark(from origin: LineTarget, to hit: LineTarget) {
         if hit.sameLine(origin) || rangeTarget(from: origin, to: hit) != nil {
             let marked = LineMark(anchor: origin, end: hit)
             if mark != marked { mark = marked }

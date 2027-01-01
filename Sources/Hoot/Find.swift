@@ -296,6 +296,8 @@ final class FindState: ObservableObject {
         if following, let index { reveal = FindReveal(match: found[index]) }
     }
 
+    func highlights(in slot: FindSlot) -> [Range<Int>] { ranges[slot] ?? [] }
+
     // MARK: Highlighting
 
     /// A text of the diff area with the matches in it highlighted, the current one stronger.

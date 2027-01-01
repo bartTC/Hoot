@@ -1,10 +1,39 @@
 import SwiftUI
 
-struct MarkdownFonts {
+struct MarkdownFonts: Equatable {
     var family = ""
     var textSize = FontPrefs.defaultMarkdownSize
     var lineHeight = FontPrefs.defaultMarkdownLineHeight
     var codeFamily = ""
+
+    /// Size of a block's text: headings are larger than the text size set in Settings.
+    func size(_ style: MarkdownRow.TextStyle) -> Double {
+        switch style {
+        case .heading(1): (textSize * 1.6).rounded()
+        case .heading(2): (textSize * 1.35).rounded()
+        case .heading(3): (textSize * 1.15).rounded()
+        case .body, .term, .heading: textSize
+        }
+    }
+
+    func face(_ style: MarkdownRow.TextStyle) -> NSFont {
+        let weight: NSFont.Weight = switch style {
+        case .body: .regular
+        case .heading(1), .heading(2): .bold
+        case .heading, .term: .semibold
+        }
+        return FontPrefs.markdownFont(family: family, size: size(style), weight: weight)
+    }
+
+    func spaceAbove(_ style: MarkdownRow.TextStyle, listDepth: Int) -> CGFloat {
+        switch style {
+        case .body: listDepth > 0 ? 2 : 5
+        case .term: listDepth > 0 ? 4 : 8
+        case .heading(1): 14
+        case .heading(2): (textSize * 2).rounded()
+        case .heading: (textSize * 1.45).rounded()
+        }
+    }
 }
 
 extension EnvironmentValues {
@@ -74,13 +103,13 @@ struct MarkdownBlock<Label: View, Picture: View>: View {
                         .padding(.trailing, 7)
                         .padding(.leading, indent - Self.listIndent)
                 }
-                label(withCodeFont(text, textSize: size(style)), 0)
+                label(withCodeFont(text, textSize: fonts.size(style)), 0)
                     .font(font(style))
                     .lineSpacing(leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: width, alignment: .leading)
-            .padding(.top, spaceAbove(style) + leading / 2)
+            .padding(.top, fonts.spaceAbove(style, listDepth: row.listDepth) + leading / 2)
             .padding(.bottom, (row.listDepth > 0 ? 2 : 5) + leading / 2)
 
         case .properties(let properties):
@@ -165,23 +194,8 @@ struct MarkdownBlock<Label: View, Picture: View>: View {
         }
     }
 
-    /// Size of a block's text: headings are larger than the text size set in Settings.
-    private func size(_ style: MarkdownRow.TextStyle) -> Double {
-        switch style {
-        case .heading(1): (textSize * 1.6).rounded()
-        case .heading(2): (textSize * 1.35).rounded()
-        case .heading(3): (textSize * 1.15).rounded()
-        case .body, .term, .heading: textSize
-        }
-    }
-
     private func font(_ style: MarkdownRow.TextStyle) -> Font {
-        let weight: NSFont.Weight = switch style {
-        case .body: .regular
-        case .heading(1), .heading(2): .bold
-        case .heading, .term: .semibold
-        }
-        return Font(FontPrefs.markdownFont(family: family, size: size(style), weight: weight) as CTFont)
+        Font(fonts.face(style) as CTFont)
     }
 
     /// The text with its inline code set in the diff font (which the text's own font, a text
@@ -193,16 +207,6 @@ struct MarkdownBlock<Label: View, Picture: View>: View {
             result[run.range].font = font
         }
         return result
-    }
-
-    private func spaceAbove(_ style: MarkdownRow.TextStyle) -> CGFloat {
-        switch style {
-        case .body: row.listDepth > 0 ? 2 : 5
-        case .term: row.listDepth > 0 ? 4 : 8
-        case .heading(1): 14
-        case .heading(2): (textSize * 2).rounded()
-        case .heading: (textSize * 1.45).rounded()
-        }
     }
 
     private func cellAlignment(_ table: MarkdownTable, _ column: Int) -> Alignment {

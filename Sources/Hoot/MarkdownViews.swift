@@ -53,7 +53,7 @@ extension RepoModel {
     }
 
     /// What `unfoldedMarkdown` knows a file by.
-    private static func foldsKey(_ path: String, _ commit: String?) -> String {
+    static func foldsKey(_ path: String, _ commit: String?) -> String {
         commit.map { "\($0):\(path)" } ?? path
     }
 
@@ -339,7 +339,7 @@ extension View {
     }
 }
 
-private struct MarkdownReadingColumn: ViewModifier {
+struct MarkdownReadingColumn: ViewModifier {
     @Environment(\.markdownRowWidth) private var rowWidth
     @Environment(\.diffBlameWidth) private var blameWidth
     @Environment(\.diffViewportWidth) private var viewportWidth
@@ -425,22 +425,9 @@ struct MarkdownSplitRowView: View {
         }
     }
 
-    /// Notes (and the open editor) sit under the half they belong to; an unchanged block's
-    /// span both.
-    @ViewBuilder
     private var notes: some View {
-        let left = row.left.map(items) ?? []
-        let right = row.right.map(items) ?? []
-        if !left.isEmpty, left == right {
-            ForEach(left) { MarkdownNoteItem(model: model, item: $0, gutter: gutter) }
-        } else if !left.isEmpty || !right.isEmpty {
-            HStack(alignment: .top, spacing: 0) {
-                VStack(spacing: 0) { ForEach(left) { MarkdownNoteItem(model: model, item: $0, gutter: gutter) } }
-                    .frame(maxWidth: .infinity)
-                VStack(spacing: 0) { ForEach(right) { MarkdownNoteItem(model: model, item: $0, gutter: gutter) } }
-                    .frame(maxWidth: .infinity)
-            }
-        }
+        SplitNotes(model: model, indent: gutter + MarkdownCell.markerWidth + 8,
+                   left: row.left.map(items) ?? [], right: row.right.map(items) ?? [])
     }
 
     private func items(_ block: MarkdownRow) -> [NoteItem] {
@@ -449,7 +436,7 @@ struct MarkdownSplitRowView: View {
 }
 
 /// A note under a block, or the editor it is written in.
-private struct MarkdownNoteItem: View {
+struct MarkdownNoteItem: View {
     @ObservedObject var model: RepoModel
     let item: NoteItem
     let gutter: CGFloat

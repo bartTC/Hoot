@@ -441,6 +441,8 @@ struct OpenItemView: View {
 // MARK: - Diff detail
 
 struct DiffDetailView: View {
+    @AppStorage(CoreTextPage.key) private var coreText = true
+    @StateObject private var canvas = CanvasReader()
     @ObservedObject var model: RepoModel
     let mode: DiffMode
     @AppStorage(FontPrefs.diffFamily) private var family = ""
@@ -620,63 +622,78 @@ struct DiffDetailView: View {
 
             GeometryReader { viewport in
             let scrollsSideways = lineMode == .scroll
-            ScrollViewReader { proxy in
-                ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
-                    DocumentRows(count: diff.unified.count) {
-                        if !diff.notes.isEmpty, markdown == nil {
-                            Text(diff.notes.joined(separator: "\n"))
-                                .foregroundStyle(.secondary)
-                                .padding(8)
+            ScrollViewReader { swiftUI in
+                let proxy = PageReader(swiftUI: swiftUI, canvas: coreText ? canvas : nil)
+                Group {
+                    if coreText {
+                        PageViewport { _ in
+                            CoreTextPage(model: model, find: model.find, files: [CommitFile(change: change, diff: diff)],
+                                         commit: nil, collapsed: [], contextLines: contextLines, reader: canvas,
+                                         font: nsFont, lineHeight: lineHeight, gutter: gutter, theme: theme,
+                                         wrap: wrapLines, limit: markdownColumn.limit, layout: layout,
+                                         blameWidth: blameWidth, blame: blame.map { [change.id: $0] } ?? [:],
+                                         opensCommit: showsFileList)
+                                .modifier(MarkdownSettings())
                         }
-                        if let markdown {
-                            switch layout {
-                            case .unified:
-                                ForEach(model.markdownItems(markdown, path: change.path, context: contextLines)) {
-                                    switch $0 {
-                                    case .row(let row):
-                                        MarkdownRowView(model: model, path: change.path, row: row, gutter: gutter)
-                                    case .fold(let fold):
-                                        MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter,
-                                                         document: markdown, layout: layout)
-                                    }
+                    } else {
+                        ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
+                            DocumentRows(count: diff.unified.count) {
+                                if !diff.notes.isEmpty, markdown == nil {
+                                    Text(diff.notes.joined(separator: "\n"))
+                                        .foregroundStyle(.secondary)
+                                        .padding(8)
                                 }
-                            case .split:
-                                ForEach(model.markdownSplitItems(markdown, path: change.path, context: contextLines)) {
-                                    switch $0 {
-                                    case .row(let row):
-                                        MarkdownSplitRowView(model: model, path: change.path, row: row, gutter: gutter)
-                                    case .fold(let fold):
-                                        MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter,
-                                                         document: markdown, layout: layout)
+                                if let markdown {
+                                    switch layout {
+                                    case .unified:
+                                        ForEach(model.markdownItems(markdown, path: change.path, context: contextLines)) {
+                                            switch $0 {
+                                            case .row(let row):
+                                                MarkdownRowView(model: model, path: change.path, row: row, gutter: gutter)
+                                            case .fold(let fold):
+                                                MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter,
+                                                                 document: markdown, layout: layout)
+                                            }
+                                        }
+                                    case .split:
+                                        ForEach(model.markdownSplitItems(markdown, path: change.path, context: contextLines)) {
+                                            switch $0 {
+                                            case .row(let row):
+                                                MarkdownSplitRowView(model: model, path: change.path, row: row, gutter: gutter)
+                                            case .fold(let fold):
+                                                MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter,
+                                                                 document: markdown, layout: layout)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    switch layout {
+                                    case .unified:
+                                        ForEach(diff.unified) {
+                                            UnifiedRowView(model: model, path: change.path, row: $0, gutter: gutter,
+                                                           singleNumber: change.isUnchanged, blame: blame?.unified[$0.id])
+                                        }
+                                    case .split:
+                                        ForEach(diff.split) {
+                                            SplitRowView(model: model, path: change.path, row: $0, gutter: gutter,
+                                                         blame: blame?.split[$0.id])
+                                        }
                                     }
                                 }
                             }
-                        } else {
-                            switch layout {
-                            case .unified:
-                                ForEach(diff.unified) {
-                                    UnifiedRowView(model: model, path: change.path, row: $0, gutter: gutter,
-                                                   singleNumber: change.isUnchanged, blame: blame?.unified[$0.id])
-                                }
-                            case .split:
-                                ForEach(diff.split) {
-                                    SplitRowView(model: model, path: change.path, row: $0, gutter: gutter,
-                                                 blame: blame?.split[$0.id])
-                                }
-                            }
+                            .coordinateSpace(.named(DiffLines.space))
+                            .diffRowsStyle(font: font, size: size, lineHeight: lineHeight, column: column,
+                                           theme: theme, lineMode: lineMode)
+                            .environment(\.diffBlameWidth, blameWidth)
+                            .environment(\.diffBlameOpensCommit, showsFileList)
+                            .markdownLayout(in: viewport.size.width, gutter: gutter, layout: layout,
+                                            blame: nil, limit: markdownColumn.limit)
+                            .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
+                                                  viewportWidth: viewport.size.width))
                         }
+                        .defaultScrollAnchor(.topLeading)
                     }
-                    .coordinateSpace(.named(DiffLines.space))
-                    .diffRowsStyle(font: font, size: size, lineHeight: lineHeight, column: column,
-                                   theme: theme, lineMode: lineMode)
-                    .environment(\.diffBlameWidth, blameWidth)
-                    .environment(\.diffBlameOpensCommit, showsFileList)
-                    .markdownLayout(in: viewport.size.width, gutter: gutter, layout: layout,
-                                    blame: nil, limit: markdownColumn.limit)
-                    .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
-                                          viewportWidth: viewport.size.width))
                 }
-                .defaultScrollAnchor(.topLeading)
                 .background { UnmarkOnEscape(model: model) }
                 // Reset scroll on file/mode/wrap change, and between rendered Markdown and source.
                 .id("\(change.id)|\(layout.rawValue)|\(wrapLines)|\(markdown != nil)")
@@ -737,14 +754,14 @@ struct DiffDetailView: View {
         return starts
     }
 
-    private func scroll(_ proxy: ScrollViewProxy, to rowID: Int) {
+    private func scroll(_ proxy: PageReader, to rowID: Int) {
         DispatchQueue.main.async {
             withAnimation { proxy.scrollTo(rowID, anchor: UnitPoint(x: 0, y: 0.2)) }
         }
     }
 
     /// ⌥⌘↓/↑: the next/previous run of changes; past the last/first one, the adjacent file.
-    private func jump(_ proxy: ScrollViewProxy, diff: RenderedDiff, change: FileChange, layout: DiffMode) {
+    private func jump(_ proxy: PageReader, diff: RenderedDiff, change: FileChange, layout: DiffMode) {
         guard let request = model.changeJump else { return }
         model.changeJump = nil
         let starts = Self.changeStarts(diff, layout: layout)
@@ -761,7 +778,7 @@ struct DiffDetailView: View {
     }
 
     /// After moving to another file: land on its first (or last) change.
-    private func landOnPendingChange(_ proxy: ScrollViewProxy, diff: RenderedDiff, change: FileChange, layout: DiffMode) {
+    private func landOnPendingChange(_ proxy: PageReader, diff: RenderedDiff, change: FileChange, layout: DiffMode) {
         guard let anchor = model.pendingChangeAnchor else { return }
         model.pendingChangeAnchor = nil
         let starts = Self.changeStarts(diff, layout: layout)
@@ -788,7 +805,7 @@ struct DiffDetailView: View {
     }
 
     /// Jump to an annotated line when one is picked in the annotations pane.
-    private func scrollIfRequested(_ proxy: ScrollViewProxy, diff: RenderedDiff, path: String, layout: DiffMode) {
+    private func scrollIfRequested(_ proxy: PageReader, diff: RenderedDiff, path: String, layout: DiffMode) {
         guard let req = model.scrollRequest, req.path == path else { return }
         guard req.key != nil else { model.scrollRequest = nil; return }   // file note: no line
         let rowID: Int?
@@ -1380,14 +1397,23 @@ struct SplitRowView: View {
         }
     }
 
-    /// Notes (and the open editor) sit under the half they belong to; an unchanged line's
-    /// span both.
-    @ViewBuilder
     private var notes: some View {
-        let left = row.left.map { model.noteItems(path: path, key: $0.key) } ?? []
-        let right = row.right.map { model.noteItems(path: path, key: $0.key) } ?? []
+        SplitNotes(model: model, indent: gutter + 14 + columnWidth,
+                   left: row.left.map { model.noteItems(path: path, key: $0.key) } ?? [],
+                   right: row.right.map { model.noteItems(path: path, key: $0.key) } ?? [])
+    }
+}
+
+/// Keep notes and editors under their own half. A shared context line spans both.
+struct SplitNotes: View {
+    let model: RepoModel
+    let indent: CGFloat
+    let left: [NoteItem]
+    let right: [NoteItem]
+
+    var body: some View {
         if !left.isEmpty, left == right {
-            ForEach(left) { item($0) }
+            VStack(spacing: 0) { ForEach(left) { item($0) } }
         } else if !left.isEmpty || !right.isEmpty {
             HStack(alignment: .top, spacing: 0) {
                 VStack(spacing: 0) { ForEach(left) { item($0) } }
@@ -1400,7 +1426,6 @@ struct SplitRowView: View {
 
     @ViewBuilder
     private func item(_ item: NoteItem) -> some View {
-        let indent = gutter + 14 + columnWidth
         switch item {
         case .editor:
             InlineAnnotationEditor(model: model, indent: lineNumberInset)

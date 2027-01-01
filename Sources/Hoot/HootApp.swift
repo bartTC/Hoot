@@ -54,6 +54,7 @@ struct AppCommands: Commands {
     @FocusedObject private var handle: WindowHandle?
     @Environment(\.openWindow) private var openWindow
     @AppStorage("diffMode") private var mode: DiffMode = .unified
+    @AppStorage(CoreTextPage.key) private var coreText = true
     @AppStorage("showLineNumbers") private var showLineNumbers = true
     @AppStorage("wrapLines") private var wrapLines = true
     @AppStorage(RepoModel.showBlameKey) private var showBlame = false
@@ -124,6 +125,7 @@ struct AppCommands: Commands {
                     .keyboardShortcut("a", modifiers: [.shift, .command])
                     .disabled(handle?.isMainWindow == false || model?.sidebarTab != .changes)
             }
+            Toggle("Core Text Rendering (Experimental)", isOn: $coreText)
             Toggle("Render Markdown", isOn: $renderMarkdown)
                 .keyboardShortcut("m", modifiers: [.shift, .command])
             Toggle("Full-Width Markdown", isOn: $fullWidthMarkdown)

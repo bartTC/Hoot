@@ -213,6 +213,8 @@ private struct PageBatch<Content: View>: View {
 struct AllChangesView: View {
     @ObservedObject var model: RepoModel
     let mode: DiffMode
+    @AppStorage(CoreTextPage.key) private var coreText = true
+    @StateObject private var canvas = CanvasReader()
     @AppStorage(FontPrefs.diffFamily) private var family = ""
     @AppStorage(FontPrefs.diffSize) private var size = FontPrefs.defaultDiffSize
     @AppStorage(FontPrefs.tabWidth) private var tabWidth = FontPrefs.defaultTabWidth
@@ -306,35 +308,49 @@ struct AllChangesView: View {
             Divider()
             PageViewport { viewportWidth in
                 let scrollsSideways = lineMode == .scroll
-                ScrollViewReader { proxy in
-                    ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
-                        DiffPage(files: files) { file in
-                            fileNote(file)
-                                .stayInView(scrollsSideways, scrollX: scrollX.value,
-                                            viewportWidth: viewportWidth)
-                            if !collapsed.value.contains(file.id) {
-                                fileContent(file, gutter: gutter)
+                ScrollViewReader { swiftUI in
+                    let proxy = PageReader(swiftUI: swiftUI, canvas: coreText ? canvas : nil)
+                    Group {
+                        if coreText {
+                            CoreTextPage(model: model, find: model.find, files: files, commit: nil,
+                                         collapsed: collapsed.value, contextLines: contextLines, reader: canvas,
+                                         font: nsFont, lineHeight: lineHeight, gutter: gutter, theme: theme,
+                                         wrap: wrapLines, limit: markdownColumn.limit, layout: mode,
+                                         blameWidth: blameWidth, blame: model.allBlameRows) { file in
+                                AnyView(header(file))
                             }
-                        } header: { file in
-                            header(file)
-                                .stayInView(scrollsSideways, scrollX: scrollX.value,
-                                            viewportWidth: viewportWidth)
+                            .modifier(MarkdownSettings())
+                        } else {
+                            ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
+                                DiffPage(files: files) { file in
+                                    fileNote(file)
+                                        .stayInView(scrollsSideways, scrollX: scrollX.value,
+                                                    viewportWidth: viewportWidth)
+                                    if !collapsed.value.contains(file.id) {
+                                        fileContent(file, gutter: gutter)
+                                    }
+                                } header: { file in
+                                    header(file)
+                                        .stayInView(scrollsSideways, scrollX: scrollX.value,
+                                                    viewportWidth: viewportWidth)
+                                }
+                                .coordinateSpace(.named(DiffLines.space))
+                                .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
+                                               column: column, theme: theme, lineMode: lineMode)
+                                .environment(\.diffBlameWidth, blameWidth)
+                                .markdownLayout(in: viewportWidth, gutter: gutter, layout: mode,
+                                                blame: blameWidth, limit: markdownColumn.limit)
+                                .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
+                                                      viewportWidth: viewportWidth))
+                            }
+                            .defaultScrollAnchor(.topLeading)
+                            // Only the horizontal offset: vertical scrolling shouldn't redraw anything.
+                            .onScrollGeometryChange(for: CGFloat.self) {
+                                $0.contentOffset.x + $0.contentInsets.leading
+                            } action: { _, x in
+                                scrollX.value = scrollsSideways ? x : 0
+                            }
                         }
-                        .coordinateSpace(.named(DiffLines.space))
-                        .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
-                                       column: column, theme: theme, lineMode: lineMode)
-                        .environment(\.diffBlameWidth, blameWidth)
-                        .markdownLayout(in: viewportWidth, gutter: gutter, layout: mode,
-                                        blame: blameWidth, limit: markdownColumn.limit)
-                        .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
-                                              viewportWidth: viewportWidth))
-                    }
-                    .defaultScrollAnchor(.topLeading)
-                    // Only the horizontal offset: vertical scrolling shouldn't redraw anything.
-                    .onScrollGeometryChange(for: CGFloat.self) {
-                        $0.contentOffset.x + $0.contentInsets.leading
-                    } action: { _, x in
-                        scrollX.value = scrollsSideways ? x : 0
                     }
                     .background { UnmarkOnEscape(model: model) }
                     .id("\(mode.rawValue)|\(wrapLines)") // back to the top on mode/wrap change
@@ -433,14 +449,14 @@ struct AllChangesView: View {
 
     /// - Parameter anchor: a leading one (x = 0). Unwrapped lines make the page wider than the
     ///   window, and any other anchor also scrolls sideways, e.g. `.top` to the page's middle.
-    private func scroll(_ proxy: ScrollViewProxy, to id: some Hashable, anchor: UnitPoint) {
+    private func scroll(_ proxy: PageReader, to id: some Hashable, anchor: UnitPoint) {
         DispatchQueue.main.async {
             withAnimation { proxy.scrollTo(id, anchor: anchor) }
         }
     }
 
     /// A file picked in the list (or ⌥⌘→/←): its header goes to the top.
-    private func showSelectedFile(_ proxy: ScrollViewProxy, files: [CommitFile]) {
+    private func showSelectedFile(_ proxy: PageReader, files: [CommitFile]) {
         model.pendingChangeAnchor = nil
         // An annotation picked in the pane scrolls to its line instead (before or after this).
         let wasRevealed = revealed.value
@@ -452,7 +468,7 @@ struct AllChangesView: View {
     }
 
     /// Jump to an annotated line (or file) when one is picked in the annotations pane.
-    private func scrollIfRequested(_ proxy: ScrollViewProxy, files: [CommitFile]) {
+    private func scrollIfRequested(_ proxy: PageReader, files: [CommitFile]) {
         guard let request = model.scrollRequest else { return }
         model.scrollRequest = nil
         guard let file = files.first(where: { $0.change.path == request.path }) else { return }
@@ -477,7 +493,7 @@ struct AllChangesView: View {
     }
 
     /// ⌥⌘↓/↑: the next/previous run of changed lines, from file to file.
-    private func jump(_ proxy: ScrollViewProxy, files: [CommitFile]) {
+    private func jump(_ proxy: PageReader, files: [CommitFile]) {
         guard let request = model.changeJump else { return }
         model.changeJump = nil
         let shown = files.filter { !collapsed.value.contains($0.id) && !$0.diff.isBinary }

@@ -98,6 +98,8 @@ private struct CommitRow: View {
 struct CommitDetailView: View {
     @ObservedObject var model: RepoModel
     let mode: DiffMode
+    @AppStorage(CoreTextPage.key) private var coreText = true
+    @StateObject private var canvas = CanvasReader()
     @AppStorage(FontPrefs.diffFamily) private var family = ""
     @AppStorage(FontPrefs.diffSize) private var size = FontPrefs.defaultDiffSize
     @AppStorage(FontPrefs.tabWidth) private var tabWidth = FontPrefs.defaultTabWidth
@@ -182,62 +184,77 @@ struct CommitDetailView: View {
             Divider()
             PageViewport { viewportWidth in
                 let scrollsSideways = lineMode == .scroll
-                ScrollViewReader { proxy in
-                ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        CommitMessageView(commit: commit)
-                            .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
-                        DiffPage(files: commit.files) { file in
-                            if !collapsed.value.contains(file.id) {
-                                fileContent(file, gutter: gutter, commit: commit)
+                ScrollViewReader { swiftUI in
+                    let proxy = PageReader(swiftUI: swiftUI, canvas: coreText ? canvas : nil)
+                    Group {
+                        if coreText {
+                            CoreTextPage(model: model, find: model.find, files: commit.files, commit: commit,
+                                         collapsed: collapsed.value, contextLines: contextLines, reader: canvas,
+                                         font: nsFont, lineHeight: lineHeight, gutter: gutter, theme: theme,
+                                         wrap: wrapLines, limit: markdownColumn.limit, layout: mode) { file in
+                                AnyView(DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id)) {
+                                    if !collapsed.value.insert(file.id).inserted { collapsed.value.remove(file.id) }
+                                })
                             }
-                        } header: { file in
-                            DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id)) {
-                                if collapsed.value.contains(file.id) {
-                                    collapsed.value.remove(file.id)
-                                } else {
-                                    collapsed.value.insert(file.id)
+                            .modifier(MarkdownSettings())
+                        } else {
+                            ScrollView(scrollsSideways ? [.vertical, .horizontal] : .vertical) {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    CommitMessageView(commit: commit)
+                                        .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
+                                    DiffPage(files: commit.files) { file in
+                                        if !collapsed.value.contains(file.id) {
+                                            fileContent(file, gutter: gutter, commit: commit)
+                                        }
+                                    } header: { file in
+                                        DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id)) {
+                                            if collapsed.value.contains(file.id) {
+                                                collapsed.value.remove(file.id)
+                                            } else {
+                                                collapsed.value.insert(file.id)
+                                            }
+                                        }
+                                        .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
+                                    }
                                 }
+                                .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
+                                               column: column, theme: theme, lineMode: lineMode)
+                                .environment(\.diffAnnotatable, false)
+                                .markdownLayout(in: viewportWidth, gutter: gutter, layout: mode,
+                                                blame: nil, limit: markdownColumn.limit)
+                                .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
+                                                      viewportWidth: viewportWidth))
                             }
-                            .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
+                            .defaultScrollAnchor(.topLeading)
+                            // Headers follow horizontal movement. Ignore vertical scrolling to avoid redraws.
+                            .onScrollGeometryChange(for: CGFloat.self) {
+                                $0.contentOffset.x + $0.contentInsets.leading
+                            } action: { _, x in
+                                scrollX.value = scrollsSideways ? x : 0
+                            }
                         }
                     }
-                    .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
-                                   column: column, theme: theme, lineMode: lineMode)
-                    .environment(\.diffAnnotatable, false)
-                    .markdownLayout(in: viewportWidth, gutter: gutter, layout: mode,
-                                    blame: nil, limit: markdownColumn.limit)
-                    .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
-                                          viewportWidth: viewportWidth))
-                }
-                .defaultScrollAnchor(.topLeading)
-                // Headers follow horizontal movement. Ignore vertical scrolling to avoid redraws.
-                .onScrollGeometryChange(for: CGFloat.self) {
-                    $0.contentOffset.x + $0.contentInsets.leading
-                } action: { _, x in
-                    scrollX.value = scrollsSideways ? x : 0
-                }
-                .id("\(commit.hash)|\(mode.rawValue)|\(wrapLines)") // back to the top on commit/mode/wrap change
-                .background(codeBackground)
-                .onChange(of: model.unfoldedMarkdown) {
-                    model.keepRowInPlace { proxy.scrollTo(PageRowID(path: $0.path, row: $0.row), anchor: $0.anchor) }
-                }
-                .onFindReveal(model.find) { match in
-                    guard let file = commit.files.first(where: { $0.id == match.slot.file }) else { return }
-                    collapsed.value.remove(file.id)
-                    // A match in folded-away text of a rendered Markdown file: unfold it.
-                    if let markdown = file.diff.markdown {
-                        model.unfoldMarkdown(row: match.slot.row, of: markdown, path: file.change.path,
-                                             layout: mode, context: contextLines, commit: commit.hash)
+                    .id("\(commit.hash)|\(mode.rawValue)|\(wrapLines)") // back to the top on commit/mode/wrap change
+                    .background(codeBackground)
+                    .onChange(of: model.unfoldedMarkdown) {
+                        model.keepRowInPlace { proxy.scrollTo(PageRowID(path: $0.path, row: $0.row), anchor: $0.anchor) }
                     }
-                    // A leading anchor, or the page scrolls sideways; unwrapped lines do scroll
-                    // sideways, as far as the match is along the line.
-                    let sideways = scrollsSideways && file.diff.markdown == nil
-                    let anchor = UnitPoint(x: sideways ? match.fraction(of: maxColumns) : 0, y: 0.3)
-                    DispatchQueue.main.async {
-                        withAnimation { proxy.scrollTo(PageRowID(path: file.id, row: match.slot.row), anchor: anchor) }
+                    .onFindReveal(model.find) { match in
+                        guard let file = commit.files.first(where: { $0.id == match.slot.file }) else { return }
+                        collapsed.value.remove(file.id)
+                        // A match in folded-away text of a rendered Markdown file: unfold it.
+                        if let markdown = file.diff.markdown {
+                            model.unfoldMarkdown(row: match.slot.row, of: markdown, path: file.change.path,
+                                                 layout: mode, context: contextLines, commit: commit.hash)
+                        }
+                        // A leading anchor, or the page scrolls sideways; unwrapped lines do scroll
+                        // sideways, as far as the match is along the line.
+                        let sideways = scrollsSideways && file.diff.markdown == nil
+                        let anchor = UnitPoint(x: sideways ? match.fraction(of: maxColumns) : 0, y: 0.3)
+                        DispatchQueue.main.async {
+                            withAnimation { proxy.scrollTo(PageRowID(path: file.id, row: match.slot.row), anchor: anchor) }
+                        }
                     }
-                }
                 }
             }
         }
@@ -298,7 +315,7 @@ extension View {
 }
 
 /// Subject, body, author, date and hash at the top of a commit.
-private struct CommitMessageView: View {
+struct CommitMessageView: View {
     let commit: RenderedCommit
 
     var body: some View {
