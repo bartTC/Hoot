@@ -156,7 +156,6 @@ struct MarkdownFoldView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
     @State private var opening = false
-    @State private var progress: CGFloat = 0
 
     private var label: String {
         let lines = "\(fold.lines.count) unchanged lines"
@@ -165,30 +164,9 @@ struct MarkdownFoldView: View {
 
     var body: some View {
         if opening {
-            PaperFold(progress: progress, panels: fold.paperPanels) { i in
-                switch layout {
-                case .unified:
-                    MarkdownRowView(model: model, path: path, row: document.rows[i], gutter: gutter)
-                case .split:
-                    MarkdownSplitRowView(model: model, path: path, row: document.split[i], gutter: gutter)
-                }
-            }
-            // Bound the temporary drawing surface even when a block itself is very tall.
-            .frame(maxWidth: place.value.viewport?.width, minHeight: place.value.height,
-                   maxHeight: place.value.viewport.map { max($0.height, place.value.height) },
-                   alignment: .topLeading)
-            .clipped()
-            .drawingGroup()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .environment(\.diffAnnotatable, false)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onAppear {
-                withAnimation(.easeInOut(duration: fold.openingDuration), completionCriteria: .removed) {
-                    progress = 1
-                } completion: {
-                    model.unfold(fold, path: path, commit: commit)
-                }
+            MarkdownFoldPreview(model: model, path: path, fold: fold, gutter: gutter, document: document,
+                                layout: layout, height: place.value.height, viewport: place.value.viewport) {
+                model.unfold(fold, path: path, commit: commit)
             }
         } else {
             button
@@ -233,6 +211,48 @@ struct MarkdownFoldView: View {
         } action: { place.value = $0 }
         .help("Show the unchanged text (⇧-click: all of the file's)")
         .accessibilityLabel("Show \(fold.lines.count) unchanged lines")
+    }
+}
+
+/// Both renderers use this bounded preview only while a fold is opening.
+struct MarkdownFoldPreview: View {
+    let model: RepoModel
+    let path: String
+    let fold: MarkdownFold
+    let gutter: CGFloat
+    let document: MarkdownDocument
+    let layout: DiffMode
+    let height: CGFloat
+    let viewport: CGSize?
+    let completion: () -> Void
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        PaperFold(progress: progress, panels: fold.paperPanels) { i in
+            switch layout {
+            case .unified:
+                MarkdownRowView(model: model, path: path, row: document.rows[i], gutter: gutter)
+            case .split:
+                MarkdownSplitRowView(model: model, path: path, row: document.split[i], gutter: gutter)
+            }
+        }
+        // Bound the temporary drawing surface even when a block itself is very tall.
+        .frame(maxWidth: viewport?.width, minHeight: height,
+               maxHeight: viewport.map { max($0.height, height) },
+               alignment: .topLeading)
+        .clipped()
+        .drawingGroup()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.diffAnnotatable, false)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.easeInOut(duration: fold.openingDuration), completionCriteria: .removed) {
+                progress = 1
+            } completion: {
+                completion()
+            }
+        }
     }
 }
 

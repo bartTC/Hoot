@@ -40,6 +40,7 @@ struct CanvasRow {
 /// document coordinates, including when long source lines scroll sideways.
 final class DiffCanvas: NSView {
     override var isFlipped: Bool { true }
+    var reduceMotion = false
     private weak var model: RepoModel?
     private var commit: String?
     private var style: CanvasStyle?
@@ -438,6 +439,8 @@ final class DiffCanvas: NSView {
         case .fold(let fold):
             if event.modifierFlags.contains(.shift) {
                 model.unfoldAll(from: fold, at: rowRect(i).midY / max(1, bounds.height), path: row.path, commit: commit)
+            } else if !reduceMotion, let scroll = enclosingScrollView as? CanvasScrollView {
+                scroll.openFold(at: i)
             } else {
                 model.unfold(fold, path: row.path, commit: commit)
             }

@@ -43,6 +43,7 @@ struct CoreTextPage: NSViewRepresentable {
     // Single-file windows supply a fixed header and file note outside the scroll view.
     var header: ((CommitFile) -> AnyView)?
     @Environment(\.markdownFonts) private var fonts
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @AppStorage(FontPrefs.columnGuide) private var guide = FontPrefs.defaultColumnGuide
 
@@ -50,6 +51,7 @@ struct CoreTextPage: NSViewRepresentable {
 
     func updateNSView(_ scroll: CanvasScrollView, context: Context) {
         reader.scroll = scroll
+        scroll.surface.reduceMotion = reduceMotion
         let style = CanvasStyle(font: font, lineHeight: lineHeight, gutter: gutter, theme: theme.name,
                                 dark: scheme == .dark, markdown: fonts, wrap: wrap, limit: limit, guide: guide,
                                 layout: layout, singleNumber: header == nil && files.first?.change.isUnchanged == true,
@@ -105,6 +107,7 @@ final class CanvasScrollView: NSScrollView {
     private var measuredWidth: CGFloat = 0
     private var building = false
     private var headers: [Int: NSHostingView<AnyView>] = [:]
+    private weak var openingPreview: NSView?
     private var overlayX: CGFloat?
     private var reusable: [Int: NSHostingView<AnyView>] = [:]
     private var pending: (AnyHashable, UnitPoint)?
@@ -170,7 +173,11 @@ final class CanvasScrollView: NSScrollView {
         guard let page, let style = snapshot?.style, !building else { return }
         let width = floor(contentView.bounds.width)
         guard width > 0 else { return }
-        if dirty || width != measuredWidth { rebuild(page, width: width, style: style) }
+        // The growing preview can bring up a legacy scrollbar. Rewrap at the new
+        // width when the fold opens so a width change can't discard its animation.
+        if dirty || (width != measuredWidth && openingPreview?.superview == nil) {
+            rebuild(page, width: width, style: style)
+        }
         viewportChanged()
     }
 
@@ -383,6 +390,42 @@ final class CanvasScrollView: NSScrollView {
         append(.split(left, right), path: id.path, id: id, height: max(left?.height ?? 0, right?.height ?? 0))
     }
 
+    private func styledMarkdown<V: View>(_ view: V, page: CoreTextPage, style: CanvasStyle) -> some View {
+        view.environment(\.diffAnnotatable, page.commit == nil)
+            .environment(\.diffBlameWidth, style.blameWidth)
+            .diffRowsStyle(font: Font(style.font as CTFont), size: style.font.pointSize, lineHeight: style.lineHeight,
+                           column: column, theme: page.theme, lineMode: .wrap)
+            .markdownLayout(in: readingWidth, gutter: style.gutter, layout: style.layout,
+                            blame: style.blameWidth, limit: style.limit)
+    }
+
+    /// Replace just the clicked label with the same temporary paper view as the SwiftUI page.
+    /// The normal file layout takes over once the preview has opened.
+    func openFold(at row: Int) {
+        guard !dirty, let page, let style = built?.style, index.indices.contains(row),
+              case .fold(let fold) = index[row].kind else { return }
+        let section = index.section(containing: row)
+        let file = section.file
+        guard let position = section.position, let markdown = page.files[position].diff.markdown else { return }
+        let path = index[row].path
+        let local = row - section.start
+        let model = page.model
+        let commit = page.commit?.hash
+        let preview = MarkdownFoldPreview(model: model, path: path, fold: fold, gutter: style.gutter,
+            document: markdown, layout: style.layout, height: index.edge(row + 1) - index.edge(row),
+            viewport: contentView.bounds.size) { [weak self, weak file] in
+                guard let self, let file, self.index.section(for: path)?.file === file else { return }
+                model.unfold(fold, path: path, commit: commit)
+            }
+        file.rows[local] = CanvasRow(path: path, id: index[row].id, kind: .hosted)
+        let host = installOverlay(styledMarkdown(preview, page: page, style: style), file: file,
+                                  row: local, markdown: true)
+        openingPreview = host
+        host.sizingOptions = []
+        overlayX = nil
+        viewportChanged()
+    }
+
     private func addMarkdown(_ document: MarkdownDocument, path: String, page: CoreTextPage, style: CanvasStyle) {
         let model = page.model
         let commit = page.commit?.hash
@@ -391,12 +434,7 @@ final class CanvasScrollView: NSScrollView {
             append(.fold(value), path: path, id: id, height: 52 + style.markdown.textSize * 1.2)
         }
         func rich<V: View>(_ view: V, id: PageRowID) {
-            host(view.environment(\.diffAnnotatable, commit == nil)
-                .environment(\.diffBlameWidth, style.blameWidth)
-                .diffRowsStyle(font: Font(style.font as CTFont), size: style.font.pointSize, lineHeight: style.lineHeight,
-                               column: column, theme: page.theme, lineMode: .wrap)
-                .markdownLayout(in: readingWidth, gutter: style.gutter, layout: style.layout,
-                                blame: style.blameWidth, limit: style.limit), id: id, markdown: true)
+            host(styledMarkdown(view, page: page, style: style), id: id, markdown: true)
         }
         func notes(_ row: MarkdownRow) -> [NoteItem] {
             model.noteItems(path: path, lines: row.noteLines, oldSide: row.isOld)
@@ -507,8 +545,16 @@ final class CanvasScrollView: NSScrollView {
     /// Only exceptional content owns a view. Re-read its intrinsic height when an
     /// image loads or the user types another line into the inline editor.
     private func host<V: View>(_ view: V, id: PageRowID? = nil, markdown: Bool = false) {
-        let file = current
-        let i = file.rows.count
+        let host = installOverlay(view, file: current, row: current.rows.count, markdown: markdown)
+        // Read the intrinsic height before disabling automatic constraints.
+        // Otherwise every table row starts at one point until the next run loop.
+        let height = host.fittingSize.height
+        host.sizingOptions = []
+        append(.hosted, path: id?.path ?? "", id: id, height: height)
+    }
+
+    private func installOverlay<V: View>(_ view: V, file: CanvasFileLayout, row i: Int,
+                                         markdown: Bool) -> NSHostingView<AnyView> {
         let content = view.environment(\.diffEditorWidth, readingWidth)
             .frame(width: markdown ? readingWidth : measuredWidth)
             .frame(width: measuredWidth, alignment: .leading)
@@ -526,14 +572,12 @@ final class CanvasScrollView: NSScrollView {
             host.rootView = AnyView(content)
         } else {
             host = NSHostingView(rootView: AnyView(content))
-            document.addSubview(host)
+            // A preview added after layout must still sit below the pinned headers.
+            if headers.isEmpty { document.addSubview(host) }
+            else { document.addSubview(host, positioned: .above, relativeTo: surface) }
         }
         file.overlays[i] = host
-        // Read the intrinsic height before disabling automatic constraints.
-        // Otherwise every table row starts at one point until the next run loop.
-        let height = host.fittingSize.height
-        host.sizingOptions = []
-        append(.hosted, path: id?.path ?? "", id: id, height: height)
+        return host
     }
 
     private func resizeOverlay(_ file: CanvasFileLayout, row: Int, height: CGFloat) {

@@ -266,6 +266,75 @@ final class CanvasTests: XCTestCase {
     }
 
     @MainActor
+    func testCanvasOpensMarkdownWithPaperPreviewOnlyForOrdinaryClicks() async throws {
+        _ = NSApplication.shared
+        let path = "Notes.md"
+        let lines = (1...24).flatMap { ["Paragraph \($0)", ""] }
+        let prefix = lines.joined(separator: "\n") + "\n"
+        let raw = "@@ -1,49 +1,49 @@\n" + lines.map { " \($0)\n" }.joined() + "-Old\n+New\n"
+        var diff = DiffRenderer.render(raw, changeID: path, tabWidth: 4, showHunkHeaders: false)
+        diff.markdown = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: prefix + "Old\n",
+            new: prefix + "New\n", style: .init(tabWidth: 4, dark: false)))
+        let files = try [file("first.swift", "let value = 42"),
+                         CommitFile(change: FileChange(status: "M", path: path, oldPath: nil), diff: diff)]
+        let tail = try file("last.swift", String(repeating: "let value = 42\n", count: 60))
+
+        for (layout, reduced, shift) in [(DiffMode.unified, false, false), (.split, false, false),
+                                         (.unified, true, false), (.split, false, true)] {
+            let model = RepoModel(annotationLibrary: AnnotationLibrary())
+            let reader = CanvasReader()
+            // Exercise a page that first needs a scrollbar mid-animation and one that already scrolls.
+            var root = page(layout == .split ? files + [tail] : files, model: model, reader: reader)
+            root.layout = layout
+            let host = NSHostingView(rootView: root)
+            let window = window(host)
+            defer { window.contentView = nil }
+            try await Task.sleep(for: .milliseconds(50))
+            host.layoutSubtreeIfNeeded()
+            let scroll = try XCTUnwrap(reader.scroll)
+            let first = try XCTUnwrap(scroll.index.section(for: files[0].id)?.file)
+            let width = scroll.contentView.bounds.width
+            let section = try XCTUnwrap(scroll.index.section(for: path))
+            let row = section.start + 1
+            guard case .fold(let fold) = scroll.index[row].kind else { return XCTFail("Expected fold") }
+            XCTAssertTrue(section.file.overlays.isEmpty)
+            let surface = scroll.surface
+            surface.reduceMotion = reduced
+            let point = surface.convert(CGPoint(x: 450, y: scroll.index.edge(row) + 10), to: nil)
+            let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point,
+                modifierFlags: shift ? [.shift] : [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            surface.mouseDown(with: click)
+            surface.mouseUp(with: click)
+            if reduced || shift {
+                XCTAssertTrue(section.file.overlays.isEmpty)
+                XCTAssertTrue(model.unfoldedMarkdown[path]?.contains(shift ? MarkdownFold.allKey : fold.key) == true)
+                continue
+            }
+            XCTAssertNil(model.unfoldedMarkdown[path])
+            let preview = try XCTUnwrap(section.file.overlays[1])
+            let initial = preview.frame.height
+            var heights = Set<CGFloat>()
+            for _ in 0..<100 where preview.superview != nil {
+                host.layoutSubtreeIfNeeded()
+                heights.insert(preview.frame.height)
+                if heights.count == 6, ProcessInfo.processInfo.environment["HOOT_CANVAS_CAPTURE"] != nil {
+                    try capture(host, name: "paper-\(layout.rawValue)")
+                }
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            XCTAssertGreaterThan(heights.count, 2)
+            XCTAssertGreaterThan(preview.frame.height, initial)
+            XCTAssertLessThanOrEqual(preview.frame.height, scroll.contentView.bounds.height)
+            XCTAssertNil(preview.superview)
+            XCTAssertNotNil(scroll.index.position(of: PageRowID(path: path, row: fold.rows.lowerBound)))
+            if scroll.contentView.bounds.width == width {
+                XCTAssertTrue(scroll.index.section(for: files[0].id)?.file === first)
+            }
+        }
+    }
+
+    @MainActor
     func testSplitCodeBlameWrappingAndHitTesting() async throws {
         _ = NSApplication.shared
         let model = RepoModel(annotationLibrary: AnnotationLibrary())
