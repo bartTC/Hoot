@@ -36,6 +36,7 @@ cp -R Resources/themes "$APP/Contents/Resources/themes"     # Helix syntax theme
 # Include both icon resources produced by `just icon` for CFBundleIconFile and CFBundleIconName.
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/Assets.car "$APP/Contents/Resources/Assets.car"
+cp Resources/Rex.svg "$APP/Contents/Resources/Rex.svg"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

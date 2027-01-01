@@ -25,6 +25,16 @@ final class WindowHandle: ObservableObject {
     /// A folder or repository window keeps its identity even with the sidebar hidden.
     @Published var isMainWindow = true
     weak var window: NSWindow?
+    let rex = RexConnection()
+    @Published private(set) var installedRex = Rex.installed()
+
+    func updateRex() {
+        let installed = Rex.installed()
+        guard installed != installedRex else { return }
+        rex.disconnect()
+        installedRex = installed
+    }
+
     /// Sets the window’s scene value.
     var adopt: (RepoTab) -> Void = { _ in }
 }
@@ -50,6 +60,7 @@ final class WindowRouter {
     }
 
     func unregister(_ handle: WindowHandle) {
+        handle.rex.disconnect()
         handle.adopt = { _ in }
         handles.removeAll { $0 === handle }
     }
@@ -90,6 +101,8 @@ final class WindowRouter {
         }
         let tab = RepoTab(target: target)
         if let empty = (preferring?.path == nil ? preferring : nil) ?? handles.first(where: { $0.path == nil }) {
+            // A manual open replaces a dashboard that may be waiting for a Git directory.
+            empty.rex.disconnect()
             empty.adopt(tab)
             focus(empty)
         } else {
@@ -100,6 +113,14 @@ final class WindowRouter {
     /// Shows another worktree of the window's repository in that window (the worktree menu). A
     /// worktree that already has a window gets it brought to the front instead.
     func switchWorktree(to path: String, from handle: WindowHandle) {
+        if handle.rex.remember(path) {
+            // Keep the linked window in place even if another window shows this checkout.
+            if path != handle.path {
+                handle.adopt(RepoTab(target: .repository(URL(fileURLWithPath: path))))
+            }
+            return
+        }
+        handle.rex.disconnect()
         Task {
             let root: String
             do {
@@ -185,6 +206,9 @@ struct RepoWindow: View {
                 WindowRouter.shared.register(handle, openWindow: openWindow)
             }
             .onDisappear { WindowRouter.shared.unregister(handle) }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                handle.rex.disconnect()
+            }
             // Items opened from outside (hoot, Finder, Dock) are
             // delivered to an existing window instead of spawning one; SwiftUI only creates a
             // window when none exists. The router then focuses/reuses/opens the right window.

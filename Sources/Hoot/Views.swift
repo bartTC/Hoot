@@ -171,6 +171,7 @@ struct ContentView: View {
             Text(model.annotationError ?? "")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            handle.updateRex()
             Task { await model.refresh() }
         }
         .onChange(of: allChangesWanted, initial: true) { model.setShowsAllChanges(allChangesWanted) }
@@ -255,12 +256,19 @@ private struct RepoTitle: View {
 /// forward; then the title this sits in; last the sidebar's buttons. SwiftUI has no setting
 /// for it, so this sets it on the AppKit items, and again when the toolbar makes new ones.
 private struct ToolbarPriorities: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Anchor() }
+    var priority: NSToolbarItem.VisibilityPriority = .high
+
+    func makeNSView(context: Context) -> NSView {
+        let anchor = Anchor()
+        anchor.priority = priority
+        return anchor
+    }
     func updateNSView(_ view: NSView, context: Context) { (view as? Anchor)?.applySoon() }
 
     final class Anchor: NSView {
         /// The sidebar's buttons, by their labels.
         static let last: Set = ["Switch Worktree", "Hide Sidebar", "Show Sidebar", "Open File or Folder"]
+        var priority: NSToolbarItem.VisibilityPriority = .high
         private var observers: [NSObjectProtocol] = []
 
         override func viewDidMoveToWindow() {
@@ -287,7 +295,7 @@ private struct ToolbarPriorities: NSViewRepresentable {
             for item in NSApp.windows.flatMap({ $0.toolbar?.items ?? [] }) {
                 let priority: NSToolbarItem.VisibilityPriority
                 if let host = item.view, isDescendant(of: host) {
-                    priority = .high
+                    priority = self.priority
                 } else if Self.last.contains(item.label) {
                     priority = .user
                 } else {
@@ -304,7 +312,7 @@ private struct ToolbarPriorities: NSViewRepresentable {
 /// Only repositories need the tab picker above the file list.
 struct SidebarView: View {
     @ObservedObject var model: RepoModel
-    let handle: WindowHandle
+    @ObservedObject var handle: WindowHandle
     /// The Changes and the Files list, kept while the History tab is shown.
     @StateObject private var fileLists = FileListPanes()
 
@@ -331,9 +339,20 @@ struct SidebarView: View {
         .toolbar(removing: .sidebarToggle)
         .toolbar {
             let hidden = model.sidebarVisibility == .detailOnly
-            // A collapsed sidebar has too little toolbar space for all three controls.
-            ToolbarItemGroup(placement: hidden ? .navigation : .automatic) {
-                WorktreeMenu(model: model, handle: handle)
+            let placement: ToolbarItemPlacement = hidden ? .navigation : .automatic
+            if model.isRepository, let rex = handle.installedRex {
+                ToolbarItem(placement: placement) {
+                    ControlGroup {
+                        WorktreeMenu(model: model, handle: handle)
+                        RexButton(rex: rex, connection: handle.rex, handle: handle)
+                    }
+                    .controlGroupStyle(.navigation)
+                    .background(ToolbarPriorities(priority: .user))
+                }
+                ToolbarSpacer(.fixed, placement: placement)
+            }
+            ToolbarItemGroup(placement: placement) {
+                if handle.installedRex == nil { WorktreeMenu(model: model, handle: handle) }
                 Button {
                     withAnimation { model.sidebarVisibility = hidden ? .all : .detailOnly }
                 } label: {
@@ -418,7 +437,7 @@ struct WorktreeMenuItems: View {
 
 /// The starting point for an empty window.
 struct OpenItemView: View {
-    let handle: WindowHandle
+    @ObservedObject var handle: WindowHandle
 
     var body: some View {
         ContentUnavailableView {
@@ -426,8 +445,15 @@ struct OpenItemView: View {
         } description: {
             Text("Drop a file, folder or Git repository here,\nor open one with “hoot”.")
         } actions: {
-            Button("Open…") { WindowRouter.shared.chooseItem(preferring: handle) }
-            RecentRepositoriesMenu(handle: handle).fixedSize()
+            VStack(spacing: 16) {
+                HStack {
+                    Button("Open…") { WindowRouter.shared.chooseItem(preferring: handle) }
+                    RecentRepositoriesMenu(handle: handle).fixedSize()
+                }
+                if let rex = handle.installedRex {
+                    RexButton(rex: rex, connection: handle.rex, handle: handle, dashboard: true)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
