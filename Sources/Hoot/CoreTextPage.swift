@@ -33,6 +33,7 @@ struct CoreTextPage: NSViewRepresentable {
     let font: NSFont
     let lineHeight: CGFloat
     let gutter: CGFloat
+    let markdownGutter: CGFloat
     let theme: SyntaxTheme
     let wrap: Bool
     let limit: CGFloat
@@ -52,7 +53,8 @@ struct CoreTextPage: NSViewRepresentable {
     func updateNSView(_ scroll: CanvasScrollView, context: Context) {
         reader.scroll = scroll
         scroll.surface.reduceMotion = reduceMotion
-        let style = CanvasStyle(font: font, lineHeight: lineHeight, gutter: gutter, theme: theme.name,
+        let style = CanvasStyle(font: font, lineHeight: lineHeight, gutter: gutter,
+                                markdownGutter: markdownGutter, theme: theme.name,
                                 dark: scheme == .dark, markdown: fonts, wrap: wrap, limit: limit, guide: guide,
                                 layout: layout, singleNumber: header == nil && files.first?.change.isUnchanged == true,
                                 blameWidth: blameWidth)
@@ -64,6 +66,7 @@ struct CanvasStyle: Equatable {
     let font: NSFont
     let lineHeight: CGFloat
     var gutter: CGFloat
+    var markdownGutter: CGFloat
     let theme: String
     let dark: Bool
     let markdown: MarkdownFonts
@@ -220,12 +223,13 @@ final class CanvasScrollView: NSScrollView {
             // available space but retain text whose wrap width still fits.
             var previousStyle = built?.style
             previousStyle?.gutter = style.gutter
+            previousStyle?.markdownGutter = style.markdownGutter
             let samePage = previousStyle == style && built?.model == next.model &&
                 built?.commit == next.commit && built?.hasHeader == next.hasHeader
-            let sameWidth = measuredWidth == width && readingWidth == usableWidth && built?.style.gutter == style.gutter
+            let sameWidth = measuredWidth == width && readingWidth == usableWidth
             measuredWidth = width
             readingWidth = usableWidth
-            measure = MarkdownRenderer.contentWidth(in: readingWidth, gutter: style.gutter, layout: style.layout,
+            measure = MarkdownRenderer.contentWidth(in: readingWidth, gutter: style.markdownGutter, layout: style.layout,
                                                      blame: style.blameWidth, limit: style.limit)
             documentWidth = width
             for host in headers.values { host.removeFromSuperview() }
@@ -239,7 +243,10 @@ final class CanvasScrollView: NSScrollView {
             for (position, file) in page.files.enumerated() {
                 let state = next.files[position]
                 let old = samePage ? previous.section(for: file.id)?.file : nil
-                if let old, state == old.state, sameWidth, built?.context == next.context {
+                let sameGutter = file.diff.markdown == nil
+                    ? built?.style.gutter == style.gutter
+                    : built?.style.markdownGutter == style.markdownGutter
+                if let old, state == old.state, sameWidth, sameGutter, built?.context == next.context {
                     current = old
                 } else {
                     // Keep the text when only notes or folds changed. Reuse an editor
@@ -395,7 +402,7 @@ final class CanvasScrollView: NSScrollView {
             .environment(\.diffBlameWidth, style.blameWidth)
             .diffRowsStyle(font: Font(style.font as CTFont), size: style.font.pointSize, lineHeight: style.lineHeight,
                            column: column, theme: page.theme, lineMode: .wrap)
-            .markdownLayout(in: readingWidth, gutter: style.gutter, layout: style.layout,
+            .markdownLayout(in: readingWidth, gutter: style.markdownGutter, layout: style.layout,
                             blame: style.blameWidth, limit: style.limit)
     }
 
@@ -411,7 +418,7 @@ final class CanvasScrollView: NSScrollView {
         let local = row - section.start
         let model = page.model
         let commit = page.commit?.hash
-        let preview = MarkdownFoldPreview(model: model, path: path, fold: fold, gutter: style.gutter,
+        let preview = MarkdownFoldPreview(model: model, path: path, fold: fold, gutter: style.markdownGutter,
             document: markdown, layout: style.layout, height: index.edge(row + 1) - index.edge(row),
             viewport: contentView.bounds.size) { [weak self, weak file] in
                 guard let self, let file, self.index.section(for: path)?.file === file else { return }
@@ -451,7 +458,7 @@ final class CanvasScrollView: NSScrollView {
                     let right = pair.right.flatMap { markdownCell($0, id: id, side: 2, page: page, style: style) }
                     // If one half contains a table or picture, measure both halves together in SwiftUI.
                     if (pair.left != nil && left == nil) || (pair.right != nil && right == nil) {
-                        rich(MarkdownSplitRowView(model: model, path: path, row: pair, gutter: style.gutter), id: id)
+                        rich(MarkdownSplitRowView(model: model, path: path, row: pair, gutter: style.markdownGutter), id: id)
                         continue
                     }
                     appendPair(left, right, id: id)
@@ -459,10 +466,10 @@ final class CanvasScrollView: NSScrollView {
                         let a = pair.left.map(notes) ?? []
                         let b = pair.right.map(notes) ?? []
                         guard !a.isEmpty || !b.isEmpty else { continue }
-                        host(SplitNotes(model: model, indent: style.gutter + 24, left: a, right: b)
+                        host(SplitNotes(model: model, indent: style.markdownGutter + 24, left: a, right: b)
                             .modifier(MarkdownReadingColumn())
                             .environment(\.diffBlameWidth, style.blameWidth)
-                            .markdownLayout(in: readingWidth, gutter: style.gutter, layout: .split,
+                            .markdownLayout(in: readingWidth, gutter: style.markdownGutter, layout: .split,
                                             blame: style.blameWidth, limit: style.limit), markdown: true)
                     }
                 }
@@ -474,16 +481,16 @@ final class CanvasScrollView: NSScrollView {
                 case .fold(let value): fold(value, id: id)
                 case .row(let row):
                     guard let cell = markdownCell(row, id: id, side: 0, page: page, style: style) else {
-                        rich(MarkdownRowView(model: model, path: path, row: row, gutter: style.gutter), id: id)
+                        rich(MarkdownRowView(model: model, path: path, row: row, gutter: style.markdownGutter), id: id)
                         continue
                     }
                     append(.line(cell), path: path, id: id, height: cell.height)
                     if checkNotes {
                         for item in notes(row) {
-                            host(MarkdownNoteItem(model: model, item: item, gutter: style.gutter)
+                            host(MarkdownNoteItem(model: model, item: item, gutter: style.markdownGutter)
                                 .modifier(MarkdownReadingColumn())
                                 .environment(\.diffBlameWidth, style.blameWidth)
-                                .markdownLayout(in: readingWidth, gutter: style.gutter, layout: .unified,
+                                .markdownLayout(in: readingWidth, gutter: style.markdownGutter, layout: .unified,
                                                 blame: style.blameWidth, limit: style.limit), markdown: true)
                         }
                     }
@@ -529,7 +536,7 @@ final class CanvasScrollView: NSScrollView {
         let target = row.key.map { LineTarget(path: id.path, key: $0, rowID: id.row, column: side, endLine: row.endLine) }
         let number = side == 1 && !row.isOld ? row.oldNumber : row.lines.lowerBound
         return CanvasLine(text: text, kind: row.change, target: target, old: nil, new: number, top: top,
-                          indent: style.gutter + 30 + indent + inset, height: top + text.height + bottom, markdown: row)
+                          indent: style.markdownGutter + 30 + indent + inset, height: top + text.height + bottom, markdown: row)
     }
 
     private func note(_ item: NoteItem, model: RepoModel, indent: CGFloat = 12, blame: CGFloat? = nil) {

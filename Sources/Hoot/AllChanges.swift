@@ -314,7 +314,8 @@ struct AllChangesView: View {
                         if coreText {
                             CoreTextPage(model: model, find: model.find, files: files, commit: nil,
                                          collapsed: collapsed.value, contextLines: contextLines, reader: canvas,
-                                         font: nsFont, lineHeight: lineHeight, gutter: gutter, theme: theme,
+                                         font: nsFont, lineHeight: lineHeight, gutter: gutter,
+                                         markdownGutter: markdownColumn.gutter(gutter), theme: theme,
                                          wrap: wrapLines, limit: markdownColumn.limit, layout: mode,
                                          blameWidth: blameWidth, blame: model.allBlameRows) { file in
                                 AnyView(header(file))
@@ -338,7 +339,7 @@ struct AllChangesView: View {
                                 .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
                                                column: column, theme: theme, lineMode: lineMode)
                                 .environment(\.diffBlameWidth, blameWidth)
-                                .markdownLayout(in: viewportWidth, gutter: gutter, layout: mode,
+                                .markdownLayout(in: viewportWidth, gutter: markdownColumn.gutter(gutter), layout: mode,
                                                 blame: blameWidth, limit: markdownColumn.limit)
                                 .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
                                                       viewportWidth: viewportWidth))
@@ -423,7 +424,7 @@ struct AllChangesView: View {
             note(DiffDetailView.summary(file.diff.notes, change: file.change))
         } else if let markdown = file.diff.markdown {
             MarkdownPageRows(model: model, document: markdown, path: path, layout: mode,
-                             gutter: gutter, context: contextLines)
+                             gutter: markdownColumn.gutter(gutter), context: contextLines)
         } else {
             switch mode {
             case .unified:

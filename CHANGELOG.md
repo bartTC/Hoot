@@ -10,6 +10,9 @@ All notable changes to Hoot. The format follows
 
 - In History, click a file’s name above its diff to jump to another file in the
   same commit, even with the sidebar hidden. The menu groups files by folder.
+- Turn on **Never show line numbers in rendered Markdown** in **Settings → Fonts →
+  Markdown** to hide line numbers in Hoot and Quick Look while keeping them
+  available in source views.
 
 ## [2.1.0] - 2027-01-01
 

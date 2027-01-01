@@ -684,6 +684,7 @@ struct DiffDetailView: View {
             let nsFont = FontPrefs.diffFont(family: family, size: size)
             let column = FontPrefs.digitWidth(nsFont)
             let gutter = LineNumber.gutter(maxLine: diff.maxLineNumber, digitWidth: column, visible: showLineNumbers)
+            let markdownGutter = markdownColumn.gutter(gutter)
             let font = Font(nsFont as CTFont)
             // A Markdown file shown rendered: its blocks instead of its lines.
             let markdown = diff.markdown
@@ -709,7 +710,8 @@ struct DiffDetailView: View {
                         PageViewport { _ in
                             CoreTextPage(model: model, find: model.find, files: [CommitFile(change: change, diff: diff)],
                                          commit: nil, collapsed: [], contextLines: contextLines, reader: canvas,
-                                         font: nsFont, lineHeight: lineHeight, gutter: gutter, theme: theme,
+                                         font: nsFont, lineHeight: lineHeight, gutter: gutter,
+                                         markdownGutter: markdownGutter, theme: theme,
                                          wrap: wrapLines, limit: markdownColumn.limit, layout: layout,
                                          blameWidth: blameWidth, blame: blame.map { [change.id: $0] } ?? [:],
                                          opensCommit: showsFileList)
@@ -729,9 +731,9 @@ struct DiffDetailView: View {
                                         ForEach(model.markdownItems(markdown, path: change.path, context: contextLines)) {
                                             switch $0 {
                                             case .row(let row):
-                                                MarkdownRowView(model: model, path: change.path, row: row, gutter: gutter)
+                                                MarkdownRowView(model: model, path: change.path, row: row, gutter: markdownGutter)
                                             case .fold(let fold):
-                                                MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter,
+                                                MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: markdownGutter,
                                                                  document: markdown, layout: layout)
                                             }
                                         }
@@ -739,9 +741,9 @@ struct DiffDetailView: View {
                                         ForEach(model.markdownSplitItems(markdown, path: change.path, context: contextLines)) {
                                             switch $0 {
                                             case .row(let row):
-                                                MarkdownSplitRowView(model: model, path: change.path, row: row, gutter: gutter)
+                                                MarkdownSplitRowView(model: model, path: change.path, row: row, gutter: markdownGutter)
                                             case .fold(let fold):
-                                                MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: gutter,
+                                                MarkdownFoldView(model: model, path: change.path, fold: fold, gutter: markdownGutter,
                                                                  document: markdown, layout: layout)
                                             }
                                         }
@@ -766,7 +768,7 @@ struct DiffDetailView: View {
                                            theme: theme, lineMode: lineMode)
                             .environment(\.diffBlameWidth, blameWidth)
                             .environment(\.diffBlameOpensCommit, showsFileList)
-                            .markdownLayout(in: viewport.size.width, gutter: gutter, layout: layout,
+                            .markdownLayout(in: viewport.size.width, gutter: markdownGutter, layout: layout,
                                             blame: nil, limit: markdownColumn.limit)
                             .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
                                                   viewportWidth: viewport.size.width))

@@ -134,7 +134,7 @@ final class DiffCanvas: NSView {
                                                    height: band.height), font: style.font)
             case .fold(let fold):
                 let label = "↕   \(fold.lines.count) unchanged lines" + (fold.heading.map { "  ·  \($0)" } ?? "")
-                let x = rect.minX + style.gutter + 30
+                let x = rect.minX + style.markdownGutter + 30
                 drawLabel(label, in: CGRect(x: x, y: rect.minY, width: max(1, rect.maxX - x), height: rect.height),
                           font: .systemFont(ofSize: style.markdown.textSize * 0.9))
             case .line(let line):
@@ -204,7 +204,7 @@ final class DiffCanvas: NSView {
         }
         switch index[i].kind {
         case .line, .split, .fold:
-            let side = measure + (style?.gutter ?? 0) + 46
+            let side = measure + (style?.markdownGutter ?? 0) + 46
             let available = max(0, readingWidth - inset)
             let width = min(available, style?.layout == .split ? 2 * side + 1 : side)
             return CGRect(x: inset + (available - width) / 2, y: y, width: width, height: height)
@@ -261,7 +261,7 @@ final class DiffCanvas: NSView {
 
     private func drawLine(_ line: CanvasLine, id: PageRowID, side: Int, rect: CGRect, style: CanvasStyle,
                           theme: SyntaxTheme, context: CGContext, model: RepoModel) {
-        let gutter = style.gutter
+        let gutter = line.markdown == nil ? style.gutter : style.markdownGutter
         let margin = line.markdown == nil ? style.numberWidth : gutter
         let tint = DiffStyle.tint(line.kind, dark: style.dark)
         if let tint {

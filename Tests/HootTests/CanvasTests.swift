@@ -81,7 +81,8 @@ final class CanvasTests: XCTestCase {
                       collapsed: Set<String> = [], commit: RenderedCommit? = nil, wrap: Bool = true) -> CoreTextPage {
         CoreTextPage(model: model, find: model.find, files: files, commit: commit, collapsed: collapsed,
                      contextLines: 3, reader: reader, font: .monospacedSystemFont(ofSize: 13, weight: .regular),
-                     lineHeight: 1.3, gutter: 40, theme: BuiltinThemes.xcodeLight, wrap: wrap, limit: 520) { file in
+                     lineHeight: 1.3, gutter: 40, markdownGutter: 40, theme: BuiltinThemes.xcodeLight,
+                     wrap: wrap, limit: 520) { file in
             AnyView(DiffFileHeader(file: file, collapsed: collapsed.contains(file.id), toggle: {}))
         }
     }

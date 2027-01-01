@@ -190,7 +190,8 @@ struct CommitDetailView: View {
                         if coreText {
                             CoreTextPage(model: model, find: model.find, files: commit.files, commit: commit,
                                          collapsed: collapsed.value, contextLines: contextLines, reader: canvas,
-                                         font: nsFont, lineHeight: lineHeight, gutter: gutter, theme: theme,
+                                         font: nsFont, lineHeight: lineHeight, gutter: gutter,
+                                         markdownGutter: markdownColumn.gutter(gutter), theme: theme,
                                          wrap: wrapLines, limit: markdownColumn.limit, layout: mode) { file in
                                 AnyView(header(file, in: commit, proxy: proxy))
                             }
@@ -212,7 +213,7 @@ struct CommitDetailView: View {
                                 .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
                                                column: column, theme: theme, lineMode: lineMode)
                                 .environment(\.diffAnnotatable, false)
-                                .markdownLayout(in: viewportWidth, gutter: gutter, layout: mode,
+                                .markdownLayout(in: viewportWidth, gutter: markdownColumn.gutter(gutter), layout: mode,
                                                 blame: nil, limit: markdownColumn.limit)
                                 .modifier(DiffContent(lineWidth: scrollsSideways ? contentWidth : nil,
                                                       viewportWidth: viewportWidth))
@@ -275,7 +276,7 @@ struct CommitDetailView: View {
             note(DiffDetailView.summary(file.diff.notes, change: file.change))
         } else if let markdown = file.diff.markdown {
             MarkdownPageRows(model: model, document: markdown, path: path, layout: mode,
-                             gutter: gutter, context: contextLines, commit: commit.hash)
+                             gutter: markdownColumn.gutter(gutter), context: contextLines, commit: commit.hash)
         } else {
             switch mode {
             case .unified:

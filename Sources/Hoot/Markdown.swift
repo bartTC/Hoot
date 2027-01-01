@@ -261,12 +261,16 @@ final class MarkdownTable: @unchecked Sendable {
 /// Observe the same reading preferences in Hoot and Quick Look, using each view's defaults store.
 struct MarkdownColumn: DynamicProperty {
     @AppStorage(MarkdownRenderer.fullWidthKey) private var fullWidth = false
+    @AppStorage(MarkdownRenderer.hideLineNumbersKey) private var hideLineNumbers = false
     @AppStorage(FontPrefs.markdownSize) private var size = FontPrefs.defaultMarkdownSize
     @AppStorage(FontPrefs.markdownWidthFactor) private var factor = FontPrefs.defaultMarkdownWidthFactor
 
     var limit: CGFloat {
         fullWidth ? .infinity : FontPrefs.readingWidth(size: size, factor: factor)
     }
+
+    /// Only rendered blocks can opt out of the window's line-number column.
+    func gutter(_ width: CGFloat) -> CGFloat { hideLineNumbers ? 0 : width }
 }
 
 enum MarkdownRenderer {
@@ -274,6 +278,7 @@ enum MarkdownRenderer {
     /// Larger files are shown as source.
     static let maxBytes = 400_000
     static let fullWidthKey = "fullWidthMarkdown"
+    static let hideLineNumbersKey = "hideRenderedMarkdownLineNumbers"
 
     /// The app and Quick Look share the column choice, but have different margins.
     static func columnWidth(available: CGFloat, limit: CGFloat) -> CGFloat {

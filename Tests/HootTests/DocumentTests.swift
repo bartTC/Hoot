@@ -199,6 +199,63 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testHidingRenderedMarkdownNumbersLeavesCodeAndAnnotationTargetsIntact() async throws {
+        _ = NSApplication.shared
+        let result = try Git.run(["init", "-b", "main"], in: root, changing: true)
+        XCTAssertEqual(result.status, 0, result.text)
+        try Data("# Review\n".utf8).write(to: root.appendingPathComponent("Notes.md"))
+        try Data("let value = 42\n".utf8).write(to: root.appendingPathComponent("Code.swift"))
+        let model = RepoModel(annotationLibrary: library)
+        model.sidebarTab = .changes
+        model.setShowsAllChanges(true)
+        await model.open(.repository(root))
+        for _ in 0..<100 where model.allChanges == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(true, forKey: CoreTextPage.key)
+        prefs.set(true, forKey: "showLineNumbers")
+        let host = NSHostingView(rootView: AllChangesView(model: model, mode: .unified).defaultAppStorage(prefs))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        func canvas(in view: NSView) -> CanvasScrollView? {
+            if let scroll = view as? CanvasScrollView { return scroll }
+            return view.subviews.compactMap { canvas(in: $0) }.first
+        }
+        func lines() -> [String: CanvasLine] {
+            host.layoutSubtreeIfNeeded()
+            var result: [String: CanvasLine] = [:]
+            for row in canvas(in: host)?.index ?? CanvasPageIndex() {
+                if case .line(let cell) = row.kind { result[row.path] = cell }
+            }
+            return result
+        }
+        for _ in 0..<50 where lines().count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        let code = try XCTUnwrap(lines()["Code.swift"])
+        let markdown = try XCTUnwrap(lines()["Notes.md"])
+        XCTAssertNotNil(markdown.markdown)
+        XCTAssertNotNil(markdown.target)
+        prefs.set(true, forKey: MarkdownRenderer.hideLineNumbersKey)
+        for _ in 0..<50 where lines()["Notes.md"]?.indent == markdown.indent {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let hidden = try XCTUnwrap(lines()["Notes.md"])
+        XCTAssertLessThan(hidden.indent, markdown.indent)
+        XCTAssertEqual(hidden.target?.anchor, markdown.target?.anchor)
+        XCTAssertEqual(lines()["Code.swift"]?.indent, code.indent)
+        prefs.set(false, forKey: "showLineNumbers")
+        prefs.set(false, forKey: MarkdownRenderer.hideLineNumbersKey)
+        for _ in 0..<50 where lines()["Code.swift"]?.indent == code.indent {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(lines()["Notes.md"]?.indent, hidden.indent)
+        XCTAssertLessThan(try XCTUnwrap(lines()["Code.swift"]).indent, code.indent)
+    }
+
+    @MainActor
     func testOnlyRenderedMarkdownCentersInTheViewport() async throws {
         _ = NSApplication.shared
         let diff = DiffRenderer.render("@@ -1 +1 @@\n # Title\n", changeID: "test",

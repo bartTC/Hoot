@@ -40,7 +40,7 @@ struct Preview: View {
     }
 
     @ViewBuilder private func number(_ value: Int?, width: CGFloat) -> some View {
-        if numbers {
+        if width > 0 {
             Text(verbatim: value.map(String.init) ?? "")
                 .foregroundStyle(Color(nsColor: theme.lineNumber ?? .secondaryLabelColor))
                 .padding(.trailing, 8).frame(width: width, alignment: .trailing)
@@ -48,7 +48,7 @@ struct Preview: View {
     }
 
     private func markdown(_ rows: [MarkdownRow], width: CGFloat) -> some View {
-        let column = gutter(rows.last?.lines.upperBound ?? 1)
+        let column = markdownColumn.gutter(gutter(rows.last?.lines.upperBound ?? 1))
         let measure = MarkdownRenderer.columnWidth(available: width - column - 48, limit: markdownColumn.limit)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {

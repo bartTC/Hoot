@@ -183,6 +183,7 @@ private struct MarkdownFontSettings: View {
     @AppStorage(FontPrefs.markdownSize) private var markdownSize = FontPrefs.defaultMarkdownSize
     @AppStorage(FontPrefs.markdownLineHeight) private var markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
     @AppStorage(FontPrefs.markdownWidthFactor) private var widthFactor = FontPrefs.defaultMarkdownWidthFactor
+    @AppStorage(MarkdownRenderer.hideLineNumbersKey) private var hideLineNumbers = false
 
     var body: some View {
         SettingsPane {
@@ -190,6 +191,7 @@ private struct MarkdownFontSettings: View {
             markdownSize = FontPrefs.defaultMarkdownSize
             markdownLineHeight = FontPrefs.defaultMarkdownLineHeight
             widthFactor = FontPrefs.defaultMarkdownWidthFactor
+            hideLineNumbers = false
         } content: {
             Section {
                 FamilyPicker(selection: $markdownFamily, families: FontPrefs.allFamilies, systemLabel: "System")
@@ -209,6 +211,8 @@ private struct MarkdownFontSettings: View {
                         .monospacedDigit()
                         .frame(width: 108, alignment: .trailing)
                 }
+                Toggle("Never show line numbers in rendered Markdown", isOn: $hideLineNumbers)
+                    .toggleStyle(.checkbox)
                 Text("The owl glides over\nthe moonlit forest.")
                     .font(Font(FontPrefs.markdownFont(family: markdownFamily, size: markdownSize) as CTFont))
                     .lineSpacing((markdownLineHeight - 1) * markdownSize)
