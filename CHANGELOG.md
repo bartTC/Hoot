@@ -6,14 +6,32 @@ All notable changes to Hoot. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2027-01-01
+
+Hoot can follow the active tab in Rex. Keep the two windows side by side and the
+diff follows you as you switch between local projects and worktrees.
+
 ### Added
 
+- Choose **Connect to Rex** in the start window or click the dinosaur next to the
+  worktree menu. Switching tabs in Rex opens the corresponding local Git repository
+  in the same Hoot window and leaves keyboard focus in the terminal. Click the
+  dinosaur again to disconnect. These controls appear only when Rex is installed.
+- When a Rex tab shows both the main checkout and one linked worktree of the same
+  repository, Hoot prefers the linked worktree. Pick a worktree manually to remember
+  it for that tab until you disconnect.
+- Syntax highlighting for XML, GPX, TCX, KML, SVG, XML property lists, XSD, XSL,
+  XSLT and XHTML. Hoot chooses the grammar by file extension.
 - A file’s name above its changes is a menu of the changed files, grouped by folder. Pick
   one to go to it, also with the sidebar hidden. In a plain folder it lists the files the
   sidebar shows.
 
 ### Changed
 
+- When switching worktrees, Hoot keeps the current view visible until the next one
+  is ready. A thin blue line below the repository name appears for longer switches.
+- Show All Changes and History draw visible rows with Core Text and reuse file
+  layouts to keep scrolling smooth in large diffs.
 - A window can be as narrow as 420 points instead of 800, to stand beside another app in full
   screen. The toolbar’s buttons move into its overflow menu as the window narrows: first
   those at the right, then back and forward, then the title. The sidebar’s buttons stay.
@@ -24,6 +42,9 @@ All notable changes to Hoot. The format follows
 
 ### Fixed
 
+- In a standalone file, clicking Annotate File a second time saves the note and
+  closes the editor without reopening it.
+- Annotating a visible Markdown block keeps the surrounding diff context in place.
 - In light mode, a file’s name in the sidebar no longer stays white after another file is
   selected. It did when the list had changed while the file was selected.
 - In a full-screen window, the sidebar’s toolbar buttons start at the left edge of the
@@ -315,7 +336,8 @@ The first release.
 - Settings for fonts, line height, tab width, themes and app appearance.
 - Signed with a Developer ID and notarized by Apple.
 
-[Unreleased]: https://github.com/bartTC/Hoot/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/bartTC/Hoot/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/bartTC/Hoot/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/bartTC/Hoot/compare/v1.7.0...v2.0.0
 [1.7.0]: https://github.com/bartTC/Hoot/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/bartTC/Hoot/compare/v1.5.0...v1.6.0
