@@ -14,6 +14,8 @@ All notable changes to Hoot. The format follows
 
 ### Changed
 
+- A window can be as narrow as 420 points instead of 800, to stand beside another app in full
+  screen. The toolbar’s buttons move into its overflow menu as the window narrows.
 - With that menu, a double-click on a file’s name no longer annotates the file. The speech
   bubble next to it still does.
 - The sidebar’s toolbar buttons follow the window buttons directly. They used to sit at the

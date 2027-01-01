@@ -161,7 +161,9 @@ struct RepoWindow: View {
 
     var body: some View {
         ContentView(model: model, handle: handle)
-            .frame(minWidth: tab?.standalone == true ? 420 : 800, minHeight: 500)
+            // Narrow enough to stand beside an editor in full screen; the toolbar's buttons
+            // move into its overflow menu as the window narrows.
+            .frame(minWidth: 420, minHeight: 500)
             .background(WindowReader { window in
                 handle.window = window
                 if let window, tab != nil, window.tabbingMode != .disallowed {
