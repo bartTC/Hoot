@@ -762,15 +762,6 @@ private final class StatusBadgeView: NSView {
 enum StatusBadge {
     static func box(for size: Double) -> CGFloat { (size * 1.15).rounded() - 2 }
 
-    /// The badge as an image, in the sidebar's color for the appearance it is drawn in.
-    static func image(_ label: String, size: Double) -> NSImage {
-        let box = box(for: size)
-        return NSImage(size: NSSize(width: box, height: box), flipped: false) { rect in
-            draw(label, size: size, in: rect, color: .secondaryLabelColor)
-            return true
-        }
-    }
-
     static func draw(_ label: String, size: Double, in bounds: NSRect, color: NSColor) {
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
                                xRadius: bounds.width * 0.22, yRadius: bounds.width * 0.22)

@@ -4,8 +4,8 @@ import SwiftUI
 /// A file's path as a menu of the files one can go to from it (⌥⌘←/→ step through the same
 /// ones), grouped by folder like the sidebar. It is there with the sidebar hidden too.
 ///
-/// The menu is an AppKit one: only there can an item show the sidebar's status badge at its
-/// right edge.
+/// The menu is an AppKit one whose file items draw themselves (`FileMenuRow`): that puts the
+/// sidebar's status badge at an item's right edge, and lets a click go to the file at once.
 struct FileJumpMenu: View {
     @ObservedObject var model: RepoModel
     /// The file whose name this is; it has the checkmark.
@@ -57,12 +57,7 @@ struct FileJumpMenu: View {
     /// One item per file under its folder's header; a changed file's badge stands at the right.
     static func menu(files: [FileChange], current: String?, badges: Bool, target: AnyObject?) -> NSMenu {
         let menu = NSMenu()
-        let font = NSFont.menuFont(ofSize: 0)
-        let box = StatusBadge.box(for: font.pointSize)
-        let widest = files.map { ($0.fileName as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        let style = NSMutableParagraphStyle()
-        style.tabStops = [NSTextTab(textAlignment: .right, location: (widest + 28 + box).rounded(.up))]
-        style.lineBreakMode = .byClipping
+        let width = FileMenuRow.width(for: files.map(\.fileName), badges: badges)
         for group in groups(files) {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             if !group.folder.isEmpty { menu.addItem(.sectionHeader(title: group.folder)) }
@@ -71,17 +66,10 @@ struct FileJumpMenu: View {
                 item.target = target
                 item.representedObject = file.path
                 item.state = file.id == current ? .on : .off
-                if badges, !file.isUnchanged {
-                    let badge = NSTextAttachment()
-                    badge.image = StatusBadge.image(file.statusLabel, size: font.pointSize)
-                    badge.bounds = NSRect(x: 0, y: ((font.capHeight - box) / 2).rounded(), width: box, height: box)
-                    let title = NSMutableAttributedString(string: file.fileName + "\t")
-                    title.append(NSAttributedString(attachment: badge))
-                    title.addAttributes([.font: font, .paragraphStyle: style],
-                                        range: NSRange(location: 0, length: title.length))
-                    item.attributedTitle = title
-                    item.toolTip = file.statusDescription
-                }
+                let changed = badges && !file.isUnchanged
+                item.view = FileMenuRow(title: file.fileName, checked: file.id == current,
+                                        badge: changed ? file.statusLabel : nil, width: width)
+                if changed { item.view?.toolTip = file.statusDescription }
                 menu.addItem(item)
             }
         }
@@ -90,7 +78,7 @@ struct FileJumpMenu: View {
 
     /// Pops the menu up under the name and passes the picked file on.
     @MainActor
-    final class Presenter: NSObject, ObservableObject {
+    final class Presenter: NSObject, ObservableObject, NSMenuDelegate {
         weak var anchor: NSView?
         private var pick: (String) -> Void = { _ in }
 
@@ -98,7 +86,13 @@ struct FileJumpMenu: View {
             guard let anchor else { return }
             self.pick = pick
             let below = anchor.isFlipped ? anchor.bounds.maxY + 6 : -6
+            menu.delegate = self
             menu.popUp(positioning: nil, at: NSPoint(x: -12, y: below), in: anchor)
+        }
+
+        /// The rows draw their own highlight.
+        func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+            for item in menu.items { item.view?.needsDisplay = true }
         }
 
         @objc func pick(_ sender: NSMenuItem) {
@@ -117,5 +111,76 @@ struct FileJumpMenu: View {
         }
 
         func updateNSView(_ view: NSView, context: Context) { presenter.anchor = view }
+    }
+}
+
+/// A file's item in the file menu, drawn like a menu item: the checkmark of the shown file, the
+/// name, and a changed file's status badge at the right edge.
+///
+/// It takes the click itself. A menu flashes the chosen item and fades before it sends the
+/// item's action, a third of a second in which the window still showed the old file.
+final class FileMenuRow: NSView {
+    let title: String
+    let checked: Bool
+    let badge: String?
+
+    private static let font = NSFont.menuFont(ofSize: 0)
+    private static let height: CGFloat = 24
+    /// Where a menu puts an item's title when it keeps a column for checkmarks.
+    private static let titleX: CGFloat = 30
+    private static let trailing: CGFloat = 18
+
+    static func width(for titles: [String], badges: Bool) -> CGFloat {
+        let widest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let badge = badges ? 28 + StatusBadge.box(for: font.pointSize) : 0
+        return (titleX + widest + badge + trailing).rounded(.up)
+    }
+
+    init(title: String, checked: Bool, badge: String?, width: CGFloat) {
+        self.title = title
+        self.checked = checked
+        self.badge = badge
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.height))
+        autoresizingMask = .width
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let highlighted = enclosingMenuItem?.isHighlighted == true
+        if highlighted {
+            // A menu's own highlight, measured against an item it draws itself.
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 7, yRadius: 7).fill()
+        }
+        let color: NSColor = highlighted ? .selectedMenuItemTextColor : .labelColor
+        let text = NSAttributedString(string: title, attributes: [.font: Self.font, .foregroundColor: color])
+        let textSize = text.size()
+        text.draw(at: NSPoint(x: Self.titleX, y: ((bounds.height - textSize.height) / 2).rounded()))
+        if checked {
+            let mark = NSAttributedString(string: "✓", attributes: [
+                .font: NSFont.systemFont(ofSize: Self.font.pointSize, weight: .semibold), .foregroundColor: color])
+            let size = mark.size()
+            mark.draw(at: NSPoint(x: 19 - size.width / 2, y: ((bounds.height - size.height) / 2).rounded()))
+        }
+        if let badge {
+            let box = StatusBadge.box(for: Self.font.pointSize)
+            let frame = NSRect(x: bounds.maxX - Self.trailing - box, y: ((bounds.height - box) / 2).rounded(),
+                               width: box, height: box)
+            // The badge draws from its own origin.
+            let transform = NSAffineTransform()
+            transform.translateX(by: frame.minX, yBy: frame.minY)
+            NSGraphicsContext.saveGraphicsState()
+            transform.concat()
+            StatusBadge.draw(badge, size: Self.font.pointSize, in: NSRect(origin: .zero, size: frame.size),
+                             color: highlighted ? color : .secondaryLabelColor)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let item = enclosingMenuItem, let menu = item.menu, let action = item.action else { return }
+        menu.cancelTrackingWithoutAnimation()
+        NSApp.sendAction(action, to: item.target, from: item)
     }
 }
