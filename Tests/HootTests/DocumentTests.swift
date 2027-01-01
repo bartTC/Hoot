@@ -812,6 +812,27 @@ final class DocumentTests: XCTestCase {
         try await checkBadge(nil)
     }
 
+    /// A space before them would push the buttons away from the edge of a full-screen window.
+    @MainActor
+    func testSidebarButtonsStartTheToolbar() async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent("Note.swift")
+        try Data("let value = 42\n".utf8).write(to: file)
+        let model = RepoModel(annotationLibrary: library)
+        await model.open(.folder(root))
+        let host = NSHostingController(rootView: ContentView(model: model, handle: WindowHandle()))
+        let window = NSWindow(contentViewController: host)
+        window.setContentSize(NSSize(width: 1200, height: 600))
+        defer { window.contentViewController = nil }
+        for _ in 0..<50 where window.toolbar?.items.contains(where: { $0.label == "Hide Sidebar" }) != true {
+            host.view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let items = try XCTUnwrap(window.toolbar?.items)
+        let separator = try XCTUnwrap(items.firstIndex { $0.itemIdentifier.rawValue.contains("splitViewSeparator") })
+        XCTAssertEqual(items[..<separator].map(\.label), ["Hide Sidebar", "Open File or Folder"])
+    }
+
     @MainActor
     func testDetachedFileShowsItsOwnNotesAndFullWidthEditor() async throws {
         _ = NSApplication.shared

@@ -283,7 +283,6 @@ struct SidebarView: View {
             let hidden = model.sidebarVisibility == .detailOnly
             // A collapsed sidebar has too little toolbar space for all three controls.
             ToolbarItemGroup(placement: hidden ? .navigation : .automatic) {
-                if !hidden { Spacer() }
                 WorktreeMenu(model: model, handle: handle)
                 Button {
                     withAnimation { model.sidebarVisibility = hidden ? .all : .detailOnly }
@@ -383,6 +382,9 @@ struct OpenItemView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onAppear { RecentRepositories.shared.reload() }
+        // The empty window has a toolbar too, with nothing in it: macOS leaves one blank that
+        // is first created while the window is in full screen.
+        .toolbar { ToolbarItem { Spacer() } }
     }
 }
 

@@ -4,6 +4,22 @@ import XCTest
 @testable import Hoot
 
 final class DashboardTests: XCTestCase {
+    /// macOS leaves a toolbar blank that is first created while the window is in full screen,
+    /// as when an item is opened in a start window without one.
+    @MainActor
+    func testStartWindowHasAToolbar() async throws {
+        _ = NSApplication.shared
+        let host = NSHostingController(rootView: ContentView(model: RepoModel(), handle: WindowHandle()))
+        let window = NSWindow(contentViewController: host)
+        window.setContentSize(NSSize(width: 900, height: 700))
+        defer { window.contentViewController = nil }
+        for _ in 0..<50 where window.toolbar == nil {
+            host.view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(window.toolbar?.items.map(\.itemIdentifier), [.flexibleSpace])
+    }
+
     @MainActor
     func testDropDestinationFillsStartWindowAfterResizing() throws {
         _ = NSApplication.shared

@@ -4,6 +4,20 @@ All notable changes to Hoot. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The sidebar’s toolbar buttons follow the window buttons directly. They used to sit at the
+  right edge of the sidebar.
+
+### Fixed
+
+- In a full-screen window, the sidebar’s toolbar buttons start at the left edge of the
+  window. They used to leave a gap where the window buttons are otherwise.
+- Opening a file, folder or repository in an empty window that is in full screen shows the
+  toolbar. It used to stay empty until the window left full screen.
+
 ## [2.0.0] - 2026-12-30
 
 JustReview is now Hoot. This release adds standalone files and folders, Finder previews
