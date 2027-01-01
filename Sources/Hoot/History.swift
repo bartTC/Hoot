@@ -192,9 +192,7 @@ struct CommitDetailView: View {
                                          collapsed: collapsed.value, contextLines: contextLines, reader: canvas,
                                          font: nsFont, lineHeight: lineHeight, gutter: gutter, theme: theme,
                                          wrap: wrapLines, limit: markdownColumn.limit, layout: mode) { file in
-                                AnyView(DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id)) {
-                                    if !collapsed.value.insert(file.id).inserted { collapsed.value.remove(file.id) }
-                                })
+                                AnyView(header(file, in: commit, proxy: proxy))
                             }
                             .modifier(MarkdownSettings())
                         } else {
@@ -207,14 +205,8 @@ struct CommitDetailView: View {
                                             fileContent(file, gutter: gutter, commit: commit)
                                         }
                                     } header: { file in
-                                        DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id)) {
-                                            if collapsed.value.contains(file.id) {
-                                                collapsed.value.remove(file.id)
-                                            } else {
-                                                collapsed.value.insert(file.id)
-                                            }
-                                        }
-                                        .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
+                                        header(file, in: commit, proxy: proxy)
+                                            .stayInView(scrollsSideways, scrollX: scrollX.value, viewportWidth: viewportWidth)
                                     }
                                 }
                                 .diffRowsStyle(font: Font(nsFont as CTFont), size: size, lineHeight: lineHeight,
@@ -258,6 +250,19 @@ struct CommitDetailView: View {
                 }
             }
         }
+    }
+
+    private func header(_ file: CommitFile, in commit: RenderedCommit, proxy: PageReader) -> DiffFileHeader {
+        let menu = FileJumpMenu(commit: commit, change: file.change) { path in
+            // A history jump stays on this page and leaves the working tree selection alone.
+            DispatchQueue.main.async {
+                guard model.selectedCommit == commit.hash else { return }
+                withAnimation { proxy.scrollTo(path, anchor: .topLeading) }
+            }
+        }
+        return DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id), toggle: {
+            if !collapsed.value.insert(file.id).inserted { collapsed.value.remove(file.id) }
+        }, jump: menu)
     }
 
     @ViewBuilder
@@ -361,8 +366,7 @@ struct DiffFileHeader: View {
     let toggle: () -> Void
     /// Where files can be annotated: whether this one has a note, and what the button does.
     var annotation: (exists: Bool, begin: () -> Void)? = nil
-    /// Where the name is a menu of the files to go to: the page of all changes.
-    var jump: RepoModel? = nil
+    var jump: FileJumpMenu? = nil
 
     var body: some View {
         let change = file.change
@@ -375,8 +379,8 @@ struct DiffFileHeader: View {
                 Text(old).foregroundStyle(.secondary)
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
             }
-            if let jump, FileJumpMenu.isOffered(in: jump) {
-                FileJumpMenu(model: jump, change: change)
+            if let jump {
+                jump
             } else {
                 Text(change.path).fontWeight(.semibold)
             }

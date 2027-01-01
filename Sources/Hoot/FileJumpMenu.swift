@@ -1,15 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// A file's path as a menu of the files one can go to from it (⌥⌘←/→ step through the same
-/// ones), grouped by folder like the sidebar. It is there with the sidebar hidden too.
+/// A file's path as a menu of the files in the working tree, folder or selected commit,
+/// grouped by folder. It is there with the sidebar hidden too.
 ///
 /// The menu is an AppKit one whose file items draw themselves (`FileMenuRow`): that puts the
 /// sidebar's status badge at an item's right edge, and lets a click go to the file at once.
 struct FileJumpMenu: View {
-    @ObservedObject var model: RepoModel
     /// The file whose name this is; it has the checkmark.
     let change: FileChange
+    let makeMenu: (Presenter?) -> NSMenu
+    private let hint: String
+    private let pick: (String) -> Void
     @StateObject private var presenter = Presenter()
 
     struct Group: Equatable {
@@ -32,14 +34,26 @@ struct FileJumpMenu: View {
     }
 
     /// A file opened by itself shows its siblings through the window, not through the model.
-    static func isOffered(in model: RepoModel) -> Bool {
-        model.target?.isFile != true && !model.isFileWindow && model.jumpFiles.count > 1
+    init?(model: RepoModel, change: FileChange) {
+        guard model.target?.isFile != true, !model.isFileWindow, model.jumpFiles.count > 1 else { return nil }
+        self.change = change
+        makeMenu = { Self.menu(files: model.jumpFiles, current: change.id, badges: model.isRepository, target: $0) }
+        hint = "Go to another file (⌥⌘← and ⌥⌘→ step through them)"
+        pick = { model.selection = $0 }
+    }
+
+    /// Only build the list when the menu opens, not once for every header in a large commit.
+    init?(commit: RenderedCommit, change: FileChange, pick: @escaping (String) -> Void) {
+        guard commit.files.count > 1 else { return nil }
+        self.change = change
+        makeMenu = { Self.menu(files: commit.files.map(\.change), current: change.id, badges: true, target: $0) }
+        hint = "Go to another file in this commit"
+        self.pick = pick
     }
 
     var body: some View {
         Button {
-            presenter.show(Self.menu(files: model.jumpFiles, current: change.id, badges: model.isRepository,
-                                     target: presenter)) { model.selection = $0 }
+            presenter.show(makeMenu(presenter), pick: pick)
         } label: {
             HStack(spacing: 4) {
                 Text(change.path).fontWeight(.semibold)
@@ -51,7 +65,7 @@ struct FileJumpMenu: View {
         }
         .buttonStyle(.plain)
         .background(AnchorView(presenter: presenter))
-        .help("Go to another file (⌥⌘← and ⌥⌘→ step through them)")
+        .help(hint)
     }
 
     /// One item per file under its folder's header; a changed file's badge stands at the right.

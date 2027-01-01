@@ -617,8 +617,8 @@ struct DiffDetailView: View {
                 Text(old).foregroundStyle(.secondary)
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
             }
-            if showsFileList, FileJumpMenu.isOffered(in: model) {
-                FileJumpMenu(model: model, change: change)
+            if showsFileList, let menu = FileJumpMenu(model: model, change: change) {
+                menu
                     .contextMenu { FileOpenMenuItems(root: model.root, path: change.path) }
             } else {
                 // Double-clicking the name annotates the file, like the speech-bubble button.

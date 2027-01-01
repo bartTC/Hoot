@@ -386,7 +386,7 @@ struct AllChangesView: View {
         return DiffFileHeader(file: file, collapsed: collapsed.value.contains(file.id),
                               toggle: { toggle(file.id) },
                               annotation: (model.annotation(at: anchor) != nil, { model.beginEditing(anchor) }),
-                              jump: model)
+                              jump: FileJumpMenu(model: model, change: file.change))
             .contextMenu { FileOpenMenuItems(root: model.root, path: file.change.path) }
     }
 

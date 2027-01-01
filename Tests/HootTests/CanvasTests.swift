@@ -184,6 +184,23 @@ final class CanvasTests: XCTestCase {
     }
 
     @MainActor
+    func testCommitFileMenuUsesCommitPathsAndChecksTheHeaderFile() throws {
+        _ = NSApplication.shared
+        let files = try [file("A/Note.swift", "let a = 1"), file("B/Note.swift", "let b = 2")]
+        func commit(_ files: [CommitFile]) -> RenderedCommit {
+            RenderedCommit(hash: "abcdef", parents: [], author: "Test", email: "", date: .now,
+                           subject: "Change files", body: "", files: files)
+        }
+        let jump = try XCTUnwrap(FileJumpMenu(commit: commit(files), change: files[1].change, pick: { _ in }))
+        let menu = jump.makeMenu(nil)
+        let items = menu.items.filter { $0.view is FileMenuRow }
+        XCTAssertEqual(items.compactMap { $0.representedObject as? String }, ["A/Note.swift", "B/Note.swift"])
+        XCTAssertEqual(items.map(\.state), [.off, .on])
+        XCTAssertEqual(items.compactMap { ($0.view as? FileMenuRow)?.badge }, ["A", "A"])
+        XCTAssertNil(FileJumpMenu(commit: commit([files[0]]), change: files[0].change, pick: { _ in }))
+    }
+
+    @MainActor
     func testCommitPageScrollsLongCodeWithoutMovingHeadersSideways() async throws {
         _ = NSApplication.shared
         let model = RepoModel(annotationLibrary: AnnotationLibrary())

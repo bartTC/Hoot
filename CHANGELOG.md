@@ -6,6 +6,11 @@ All notable changes to Hoot. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- In History, click a file’s name above its diff to jump to another file in the
+  same commit, even with the sidebar hidden. The menu groups files by folder.
+
 ## [2.1.0] - 2027-01-01
 
 Hoot can follow the active tab in Rex. Keep the two windows side by side and the
