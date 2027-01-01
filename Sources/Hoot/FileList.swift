@@ -598,7 +598,7 @@ fileprivate final class FileOutlineView: NSOutlineView {
 /// A file's row: its name, and the status badge at the right for a changed file.
 private final class FileCellView: NSTableCellView {
     static let reuseID = NSUserInterfaceItemIdentifier("FileCell")
-    private let label = NSTextField(labelWithString: "")
+    private let label = PlainLabel(labelWithString: "")
     private let badge = StatusBadgeView()
     private var badgeWidth: NSLayoutConstraint!
     private var badgeHeight: NSLayoutConstraint!
@@ -666,6 +666,23 @@ private final class FileCellView: NSTableCellView {
         label.textColor = isEmphasized ? .alternateSelectedControlTextColor
             : (isUnchanged && !isSelected ? .secondaryLabelColor : .labelColor)
         badge.isEmphasized = isEmphasized
+    }
+}
+
+/// A label that keeps the color it is given. After a reload AppKit tells the selected row's
+/// text field itself that it is on the selection color, and nothing takes that back when the
+/// row is deselected: its name then stayed white.
+private final class PlainLabel: NSTextField {
+    override class var cellClass: AnyClass? {
+        get { Cell.self }
+        set {}
+    }
+
+    private final class Cell: NSTextFieldCell {
+        override var backgroundStyle: NSView.BackgroundStyle {
+            get { .normal }
+            set {}
+        }
     }
 }
 

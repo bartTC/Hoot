@@ -21,6 +21,8 @@ All notable changes to Hoot. The format follows
 
 ### Fixed
 
+- In light mode, a file’s name in the sidebar no longer stays white after another file is
+  selected. It did when the list had changed while the file was selected.
 - In a full-screen window, the sidebar’s toolbar buttons start at the left edge of the
   window. They used to leave a gap where the window buttons are otherwise.
 - Opening a file, folder or repository in an empty window that is in full screen shows the
