@@ -246,6 +246,56 @@ private struct RepoTitle: View {
         }
         .padding(.leading, 6)
         .help(model.target?.url.path ?? "")
+        .background(ToolbarPriorities())
+    }
+}
+
+/// Says which toolbar items stay longest when the window gets too narrow for all of them.
+/// The buttons at the right go first, from right to left, as they do anyway; then back and
+/// forward; then the title this sits in; last the sidebar's buttons. SwiftUI has no setting
+/// for it, so this sets it on the AppKit items, and again when the toolbar makes new ones.
+private struct ToolbarPriorities: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Anchor() }
+    func updateNSView(_ view: NSView, context: Context) { (view as? Anchor)?.applySoon() }
+
+    final class Anchor: NSView {
+        /// The sidebar's buttons, by their labels.
+        static let last: Set = ["Switch Worktree", "Hide Sidebar", "Show Sidebar", "Open File or Folder"]
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if observers.isEmpty {
+                // New items, and the moment the order matters.
+                for name in [NSToolbar.willAddItemNotification, NSWindow.didResizeNotification] {
+                    observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
+                        [weak self] _ in MainActor.assumeIsolated { self?.applySoon() }
+                    })
+                }
+            }
+            applySoon()
+            // The sidebar's items come a little after the title.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.apply() }
+        }
+
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+        /// An item has its view, and is in its toolbar, only after the current update.
+        func applySoon() { DispatchQueue.main.async { [weak self] in self?.apply() } }
+
+        private func apply() {
+            for item in NSApp.windows.flatMap({ $0.toolbar?.items ?? [] }) {
+                let priority: NSToolbarItem.VisibilityPriority
+                if let host = item.view, isDescendant(of: host) {
+                    priority = .high
+                } else if Self.last.contains(item.label) {
+                    priority = .user
+                } else {
+                    continue
+                }
+                if item.visibilityPriority != priority { item.visibilityPriority = priority }
+            }
+        }
     }
 }
 
