@@ -481,18 +481,21 @@ struct DiffDetailView: View {
     private func header(_ change: FileChange) -> some View {
         let target = NoteAnchor(path: change.path)
         return HStack(spacing: 8) {
-            // Double-clicking the name annotates the file, like the speech-bubble button.
-            HStack(spacing: 8) {
-                if let old = change.oldPath {
-                    Text(old).foregroundStyle(.secondary)
-                    Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                }
-                Text(change.path).fontWeight(.semibold)
+            if let old = change.oldPath {
+                Text(old).foregroundStyle(.secondary)
+                Image(systemName: "arrow.right").foregroundStyle(.secondary)
             }
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2) { model.beginEditing(target) }
-            .help("Double-click to annotate this file")
-            .contextMenu { FileOpenMenuItems(root: model.root, path: change.path) }
+            if showsFileList, FileJumpMenu.isOffered(in: model) {
+                FileJumpMenu(model: model, change: change)
+                    .contextMenu { FileOpenMenuItems(root: model.root, path: change.path) }
+            } else {
+                // Double-clicking the name annotates the file, like the speech-bubble button.
+                Text(change.path).fontWeight(.semibold)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { model.beginEditing(target) }
+                    .help("Double-click to annotate this file")
+                    .contextMenu { FileOpenMenuItems(root: model.root, path: change.path) }
+            }
             if model.isRepository {
                 Text(change.statusDescription)
                     .font(.caption)

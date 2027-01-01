@@ -812,6 +812,66 @@ final class DocumentTests: XCTestCase {
         try await checkBadge(nil)
     }
 
+    func testFileMenuGroupsFilesByFolderInListOrder() {
+        func file(_ path: String) -> FileChange { FileChange(status: "M", path: path, oldPath: nil) }
+        let files = ["Docs/a.md", "Sources/App/b.swift", "Sources/App/c.swift", "README.md"].map(file)
+        XCTAssertEqual(FileJumpMenu.groups(files), [
+            .init(folder: "Docs", files: [files[0]]),
+            .init(folder: "Sources/App", files: [files[1], files[2]]),
+            .init(folder: "", files: [files[3]]),
+        ])
+    }
+
+    @MainActor
+    func testFileMenuChecksTheShownFileAndBadgesChangedOnes() throws {
+        let files = [FileChange(status: "M", path: "Sources/a.swift", oldPath: nil),
+                     FileChange(status: "?", path: "Sources/b.swift", oldPath: nil),
+                     FileChange(status: "M", path: "README.md", oldPath: nil)]
+        let menu = FileJumpMenu.menu(files: files, current: "Sources/b.swift", badges: true, target: nil)
+        // A header, a separator or the file an item goes to.
+        XCTAssertEqual(menu.items.map { $0.representedObject as? String ?? $0.title },
+                       ["Sources", "Sources/a.swift", "Sources/b.swift", "", "README.md"])
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map { $0.representedObject as? String },
+                       ["Sources/b.swift"])
+        let title = try XCTUnwrap(menu.items[2].attributedTitle)
+        XCTAssertNotNil(title.attribute(.attachment, at: title.length - 1, effectiveRange: nil))
+
+        let plain = FileJumpMenu.menu(files: files, current: nil, badges: false, target: nil)
+        XCTAssertTrue(plain.items.allSatisfy { $0.attributedTitle == nil })
+        XCTAssertEqual(plain.items.map(\.title), ["Sources", "a.swift", "b.swift", "", "README.md"])
+    }
+
+    /// The file menu's badge is the sidebar's: muted, and light on dark as dark on light.
+    @MainActor
+    func testStatusBadgeImageFollowsTheAppearance() throws {
+        func brightness(_ name: NSAppearance.Name) throws -> (value: CGFloat, alpha: CGFloat) {
+            let image = StatusBadge.image("M", size: 13)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 26, pixelsHigh: 26, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            try XCTUnwrap(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+                image.draw(in: NSRect(x: 0, y: 0, width: 26, height: 26))
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            // The most opaque pixel is in the letter.
+            var best: NSColor?
+            for x in 0..<26 { for y in 0..<26 {
+                if let color = bitmap.colorAt(x: x, y: y), color.alphaComponent > (best?.alphaComponent ?? 0) { best = color }
+            } }
+            let color = try XCTUnwrap(best?.usingColorSpace(.deviceRGB))
+            // Undo the premultiplied look: judge the color itself.
+            return ((color.redComponent + color.greenComponent + color.blueComponent) / 3, color.alphaComponent)
+        }
+        let light = try brightness(.aqua), dark = try brightness(.darkAqua)
+        XCTAssertLessThan(light.value, 0.3)
+        XCTAssertGreaterThan(dark.value, 0.7)
+        // Muted like the sidebar's badge, not solid like the item's title.
+        XCTAssertLessThan(light.alpha, 0.8)
+        XCTAssertLessThan(dark.alpha, 0.8)
+    }
+
     /// A space before them would push the buttons away from the edge of a full-screen window.
     @MainActor
     func testSidebarButtonsStartTheToolbar() async throws {

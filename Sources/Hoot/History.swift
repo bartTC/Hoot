@@ -344,6 +344,8 @@ struct DiffFileHeader: View {
     let toggle: () -> Void
     /// Where files can be annotated: whether this one has a note, and what the button does.
     var annotation: (exists: Bool, begin: () -> Void)? = nil
+    /// Where the name is a menu of the files to go to: the page of all changes.
+    var jump: RepoModel? = nil
 
     var body: some View {
         let change = file.change
@@ -356,7 +358,11 @@ struct DiffFileHeader: View {
                 Text(old).foregroundStyle(.secondary)
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
             }
-            Text(change.path).fontWeight(.semibold)
+            if let jump, FileJumpMenu.isOffered(in: jump) {
+                FileJumpMenu(model: jump, change: change)
+            } else {
+                Text(change.path).fontWeight(.semibold)
+            }
             Text(change.statusDescription)
                 .font(.caption)
                 .padding(.horizontal, 6).padding(.vertical, 2)

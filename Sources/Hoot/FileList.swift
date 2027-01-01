@@ -722,7 +722,7 @@ private final class StatusBadgeView: NSView {
         didSet { if isEmphasized != oldValue { needsDisplay = true } }
     }
 
-    static func box(for size: Double) -> CGFloat { (size * 1.15).rounded() - 2 }
+    static func box(for size: Double) -> CGFloat { StatusBadge.box(for: size) }
 
     func configure(label: String, size: Double) {
         self.label = label
@@ -736,7 +736,25 @@ private final class StatusBadgeView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let color: NSColor = isEmphasized ? .alternateSelectedControlTextColor : .secondaryLabelColor
+        StatusBadge.draw(label, size: size, in: bounds,
+                         color: isEmphasized ? .alternateSelectedControlTextColor : .secondaryLabelColor)
+    }
+}
+
+/// The drawing of a file's status badge, for the sidebar's rows and the file menu's items.
+enum StatusBadge {
+    static func box(for size: Double) -> CGFloat { (size * 1.15).rounded() - 2 }
+
+    /// The badge as an image, in the sidebar's color for the appearance it is drawn in.
+    static func image(_ label: String, size: Double) -> NSImage {
+        let box = box(for: size)
+        return NSImage(size: NSSize(width: box, height: box), flipped: false) { rect in
+            draw(label, size: size, in: rect, color: .secondaryLabelColor)
+            return true
+        }
+    }
+
+    static func draw(_ label: String, size: Double, in bounds: NSRect, color: NSColor) {
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
                                xRadius: bounds.width * 0.22, yRadius: bounds.width * 0.22)
         box.lineWidth = 1

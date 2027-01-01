@@ -6,8 +6,16 @@ All notable changes to Hoot. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A file’s name above its changes is a menu of the changed files, grouped by folder. Pick
+  one to go to it, also with the sidebar hidden. In a plain folder it lists the files the
+  sidebar shows.
+
 ### Changed
 
+- With that menu, a double-click on a file’s name no longer annotates the file. The speech
+  bubble next to it still does.
 - The sidebar’s toolbar buttons follow the window buttons directly. They used to sit at the
   right edge of the sidebar.
 

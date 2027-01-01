@@ -275,9 +275,15 @@ final class RepoModel: ObservableObject {
 
     // MARK: Navigation
 
+    /// The files to step through and to jump to from a file's name: the changed files of a
+    /// repository, or the visible files of a plain folder.
+    var jumpFiles: [FileChange] {
+        folderTree?.flatMap(\.filePaths).map { FileChange(status: " ", path: $0, oldPath: nil) } ?? changes
+    }
+
     /// Step through changed files in a repository or visible files in a plain folder.
     func selectAdjacentFile(forward: Bool, landOn anchor: ChangeJump.Anchor = .first) {
-        let files = folderTree?.flatMap(\.filePaths) ?? changes.map(\.path)
+        let files = jumpFiles.map(\.path)
         let target: String?
         if let selection, let i = files.firstIndex(of: selection) {
             target = forward ? files[safe: i + 1] : files[safe: i - 1]
