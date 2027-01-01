@@ -1018,6 +1018,61 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    func testStandaloneFileAnnotationToolbarTogglesEditor() async throws {
+        _ = NSApplication.shared
+        let file = root.appendingPathComponent("Note.swift")
+        try Data("let value = 42\n".utf8).write(to: file)
+        let model = RepoModel(annotationLibrary: library)
+        await model.open(.file(file))
+        let handle = WindowHandle()
+        let host = NSHostingController(rootView: ContentView(model: model, handle: handle)
+            .annotationEditorEvents(model: model, handle: handle))
+        let window = NSWindow(contentViewController: host)
+        handle.window = window
+        window.setContentSize(NSSize(width: 1200, height: 600))
+        window.alphaValue = 0
+        window.orderBack(nil)
+        defer { window.orderOut(nil); window.contentViewController = nil }
+        for _ in 0..<50 where window.toolbar?.items.contains(where: { $0.label == "Annotate File" }) != true {
+            host.view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        func click() async throws {
+            window.displayIfNeeded()
+            let item = try XCTUnwrap(window.toolbar?.items.first { $0.label == "Annotate File" })
+            let view = try XCTUnwrap(item.view)
+            let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            }
+            let before = model.editing
+            NSApp.sendEvent(try event(.leftMouseDown))
+            XCTAssertEqual(model.editing, before, "Mouse-down must leave the toggle to the button.")
+            NSApp.sendEvent(try event(.leftMouseUp))
+            for _ in 0..<50 where model.editing == before {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        let anchor = NoteAnchor(path: file.lastPathComponent)
+        try await click()
+        XCTAssertEqual(model.editing?.note.anchor, anchor)
+        try await click()
+        XCTAssertNil(model.editing)
+        XCTAssertTrue(model.annotations.isEmpty)
+        try await click()
+        XCTAssertEqual(model.editing?.note.anchor, anchor)
+        model.editorDraft.text = "Review this"
+        try await click()
+        XCTAssertNil(model.editing)
+        XCTAssertEqual(model.annotation(at: anchor)?.text, "Review this")
+        try await click()
+        XCTAssertEqual(model.editing?.note.anchor, anchor)
+        XCTAssertEqual(model.editorDraft.text, "Review this")
+    }
+
+    @MainActor
     func testAnnotationToolbarBadgeFollowsHiddenPane() async throws {
         _ = NSApplication.shared
         let file = root.appendingPathComponent("Note.swift")

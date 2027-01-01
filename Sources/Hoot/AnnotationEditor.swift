@@ -25,6 +25,7 @@ final class EditorDraft: ObservableObject {
     /// The open editor's panel while it's on screen, to tell clicks inside it from clicks
     /// elsewhere (which save it).
     weak var panel: NSView?
+    weak var fileAnnotationButton: NSView?
 
     func requestFocus() { focusRequest += 1 }
 }
@@ -174,30 +175,29 @@ private struct AnnotationEditorEvents: ViewModifier {
         return model.typeIntoMarkedLines(text)
     }
 
-    /// A click anywhere but the open editor saves it (and closes it). An editor that isn't on
-    /// screen (scrolled away, another file shown) is saved by any click.
+    /// The file annotation button handles its own click on mouse-up. Saving here on
+    /// mouse-down would close the editor before the button can toggle it off.
     @MainActor
     private func saveOnClickOutside(_ event: NSEvent) {
         guard model.editing != nil else { return }
-        if let panel = model.editorDraft.panel, panel.window === event.window,
-           panel.bounds.contains(panel.convert(event.locationInWindow, from: nil)) { return }
+        for case let view? in [model.editorDraft.panel, model.editorDraft.fileAnnotationButton] {
+            if view.window === event.window, view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
+                return
+            }
+        }
         model.saveEditing()
     }
 }
 
-/// Sits behind the editor's panel, so the panel's frame is known in AppKit terms (see
-/// `AnnotationEditorEvents.saveOnClickOutside`).
-private struct EditorPanelFrame: NSViewRepresentable {
+/// Tracks the panel and toolbar button in window coordinates for outside clicks.
+struct EditorFrame: NSViewRepresentable {
     let draft: EditorDraft
+    let target: ReferenceWritableKeyPath<EditorDraft, NSView?>
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        draft.panel = view
-        return view
-    }
+    func makeNSView(context: Context) -> NSView { NSView() }
 
     func updateNSView(_ view: NSView, context: Context) {
-        draft.panel = view
+        draft[keyPath: target] = view
     }
 }
 
@@ -378,7 +378,7 @@ struct InlineAnnotationEditor: View {
             .frame(maxWidth: editorWidth ?? .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(UnfoldedPanel())
-            .background(EditorPanelFrame(draft: draft))
+            .background(EditorFrame(draft: draft, target: \.panel))
         }
     }
 

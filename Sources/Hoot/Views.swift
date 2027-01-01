@@ -77,10 +77,15 @@ struct ContentView: View {
                 .disabled(!model.hasAnnotationsPane)
 
                 if model.isFileWindow, !model.isRepository, let path = model.selection {
-                    Button { model.beginEditing(NoteAnchor(path: path)) } label: {
+                    Button {
+                        let anchor = NoteAnchor(path: path)
+                        if model.editing?.note.anchor == anchor { model.saveEditing() }
+                        else { model.beginEditing(anchor) }
+                    } label: {
                         Label("Annotate File", systemImage: model.annotation(path: path, key: nil) == nil
                               ? "text.bubble" : "text.bubble.fill")
                     }
+                    .background(EditorFrame(draft: model.editorDraft, target: \.fileAnnotationButton))
                     .help("Annotate this file")
                 }
                 Toggle(isOn: $renderMarkdown) {
