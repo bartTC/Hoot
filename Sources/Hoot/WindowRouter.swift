@@ -216,8 +216,11 @@ struct RepoWindow: View {
             .onOpenURL { url in WindowRouter.shared.open(url, preferring: handle) }
             .task(id: tab) {
                 guard let tab else { return }
-                RecentRepositories.shared.note(tab.target.url)
                 await model.open(tab.target, select: tab.file)
+                guard !Task.isCancelled else { return }
+                // Failed switches leave the previous repository on screen.
+                handle.path = model.target?.url.path
+                if model.target == tab.target { RecentRepositories.shared.note(tab.target.url) }
             }
     }
 }

@@ -383,12 +383,13 @@ struct WorktreeMenu: View {
     let handle: WindowHandle
 
     var body: some View {
-        if !model.worktrees.isEmpty {
+        if model.isRepository {
             Menu {
                 WorktreeMenuItems(model: model, handle: handle)
             } label: {
                 Label("Switch Worktree", systemImage: "arrow.triangle.branch")
             }
+            .disabled(model.worktrees.isEmpty)
             .help("Switch to another worktree of this repository")
             .accessibilityLabel("Switch Worktree")
         }

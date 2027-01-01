@@ -145,7 +145,7 @@ final class RepoModel: ObservableObject {
             if let open = editing?.note, open.path != selection { saveEditing() }
             mark = nil
             if let selection, folderTree != nil { revealFolders(for: selection) }
-            loadDiff()
+            if !installingPage { loadDiff() }
             noteLocationChange()
         }
     }
@@ -196,13 +196,14 @@ final class RepoModel: ObservableObject {
     /// The newest commits, loaded once the History tab is first shown.
     @Published private(set) var commits: [Commit] = []
     @Published private(set) var historyLoaded = false
-    private var historyLimit = 500
+    nonisolated private static let initialHistoryLimit = 500
+    private var historyLimit = RepoModel.initialHistoryLimit
     var historyHasMore: Bool { commits.count >= historyLimit }
     /// The commit shown in the diff area on the History tab.
     @Published var selectedCommit: String? {
         didSet {
             guard oldValue != selectedCommit else { return }
-            loadCommit()
+            if !installingPage { loadCommit() }
             noteLocationChange()
         }
     }
@@ -306,7 +307,119 @@ final class RepoModel: ObservableObject {
 
     // MARK: Opening
 
+    /// Read the sidebar and render the initial page before publishing a repository switch.
+    /// A refresh only needs the listing. It keeps the user's selection and reuses rendered files.
+    private struct RepositorySnapshot {
+        let changes: [FileChange]
+        let unchanged: [FileChange]
+        let branch: String
+        let worktrees: [Worktree]
+        var diff: RenderedDiff?
+        var overview: [CommitFile]?
+        var tooManyChanges = false
+        var commits: [Commit]?
+        var commit: RenderedCommit?
+        var documentError: String?
+        var allChangesError: String?
+        var commitError: String?
+
+        init(root: URL, tab: SidebarTab) throws {
+            let changes = try Git.changes(in: root)
+            self.changes = changes
+            if tab == .files {
+                let changed = Set(changes.map(\.path))
+                unchanged = try Git.allFiles(in: root).filter { !changed.contains($0) }
+                    .map { FileChange(status: " ", path: $0, oldPath: nil) }
+            } else {
+                unchanged = []
+            }
+            branch = Git.branch(in: root)
+            worktrees = Git.worktrees(in: root)
+        }
+
+        mutating func prepare(in root: URL, tab: SidebarTab, all: Bool, rendering: DiffRendering) throws {
+            try Task.checkCancellation()
+            switch tab {
+            case .files:
+                break // No selection on the Files tab.
+            case .history:
+                let history = try Git.log(in: root, limit: RepoModel.initialHistoryLimit)
+                commits = history
+                guard let first = history.first else { return }
+                do { commit = try RepoModel.renderCommit(first.id, in: root, rendering: rendering) }
+                catch { commitError = error.localizedDescription }
+            case .changes:
+                if all {
+                    switch RepoModel.renderPage(changes, in: root, rendering: rendering, previous: []) {
+                    case .success(let files):
+                        overview = files ?? []
+                        return
+                    case .failure(.readFailed(let message)):
+                        allChangesError = message
+                        return
+                    case .failure(.tooManyChanges): tooManyChanges = true
+                    case .failure(.cancelled): throw CancellationError()
+                    }
+                }
+                guard let first = changes.first else { return }
+                do {
+                    let raw = try Git.diff(for: first, in: root, context: rendering.context(for: first))
+                    diff = rendering.workingTree(first, raw: raw, in: root)
+                } catch { documentError = error.localizedDescription }
+            }
+        }
+    }
+
+    private var openGeneration = 0
+    private var installingPage = false
+
+    private func prepareRepository(_ root: URL, generation: Int) async throws -> RepositorySnapshot {
+        while true {
+            try Task.checkCancellation()
+            let tab = sidebarTab, all = wantsAllChanges, rendering = DiffRendering()
+            let job = Task.detached {
+                var repo = try RepositorySnapshot(root: root, tab: tab)
+                try repo.prepare(in: root, tab: tab, all: all, rendering: rendering)
+                return repo
+            }
+            let repo = try await withTaskCancellationHandler {
+                try await job.value
+            } onCancel: { job.cancel() }
+            guard generation == openGeneration, !Task.isCancelled else { throw CancellationError() }
+            // The outgoing page is still interactive during a slow Git read.
+            if tab == sidebarTab, all == wantsAllChanges { return repo }
+        }
+    }
+
     func open(_ target: OpenTarget, select: String? = nil) async {
+        guard !Task.isCancelled else { return }
+        openGeneration += 1
+        let generation = openGeneration
+        let switching = isRepository && !isFileWindow && target.isRepository && select == nil
+        var prepared: RepositorySnapshot?
+        var incoming: FileWatcher?
+        var needsRefresh = false
+        if switching {
+            if target == self.target { return }
+            // Catch edits by the agent while its diff is being prepared.
+            incoming = FileWatcher(root: target.url) { [weak self] in
+                Task { @MainActor in
+                    if let self, self.root == target.url { await self.refresh() }
+                    else { needsRefresh = true }
+                }
+            }
+            do {
+                prepared = try await prepareRepository(target.url, generation: generation)
+                guard !Task.isCancelled, generation == openGeneration else { return }
+            } catch {
+                guard !Task.isCancelled, generation == openGeneration else { return }
+                self.error = error.localizedDescription
+                return
+            }
+        }
+
+        // No suspension between replacing the target and installing the complete page.
+        // Keep the model and its window, toolbar, outline and event handlers in place.
         saveEditing()
         let browsing = self.target?.isFile == true && target.isFile && sidebarVisibility != .detailOnly
         let sameFolder = browsing && root == target.url.deletingLastPathComponent()
@@ -319,27 +432,38 @@ final class RepoModel: ObservableObject {
         editing = nil
         mark = nil
         unfoldedMarkdown = [:]
-        changes = []
-        unchanged = []
-        rendered = nil
-        allChanges = nil
-        allChangesError = nil
+        diffGeneration += 1
+        commitGeneration += 1
         allChangesGeneration += 1
-        branch = ""
-        worktrees = []
-        didInitialSelection = false
+        blameGeneration += 1
+        allBlameGeneration += 1
+        blame = nil
+        allBlameRows = [:]
+        changes = prepared?.changes ?? []
+        unchanged = prepared?.unchanged ?? []
+        rendered = prepared?.diff
+        allChanges = prepared?.overview
+        tooManyChanges = prepared?.tooManyChanges ?? false
+        allChangesError = prepared?.allChangesError
+        documentError = prepared?.documentError
+        branch = prepared?.branch ?? ""
+        worktrees = prepared?.worktrees ?? []
+        didInitialSelection = prepared != nil
         tabSelection = [:]
         isFileWindow = target.isFile || select != nil
-        sidebarVisibility = isFileWindow && !browsing ? .detailOnly : .all
+        if !switching { sidebarVisibility = isFileWindow && !browsing ? .detailOnly : .all }
         if !sameFolder {
             expandedFolders = []
             folderTree = !isRepository && sidebarVisibility == .all ? [] : nil
         }
         if !isRepository { sidebarTab = .files }
-        commits = []
-        historyLoaded = false
-        historyLimit = 500
-        selectedCommit = nil
+        commits = prepared?.commits ?? []
+        historyLoaded = prepared?.commits != nil
+        historyLimit = Self.initialHistoryLimit
+        renderedCommit = prepared?.commit
+        commitError = prepared?.commitError
+        installingPage = prepared != nil
+        selectedCommit = commits.first?.id
         do {
             let store = try annotationLibrary.store(for: target.url)
             annotationStore = store
@@ -348,6 +472,18 @@ final class RepoModel: ObservableObject {
             annotationStore = nil
             annotationSubscription = nil
             annotationError = "Couldn’t load annotations. \(error.localizedDescription)"
+        }
+        if prepared != nil {
+            // The page was rendered offscreen. Assigning the selection must not start
+            // another render or briefly replace it with a loading indicator.
+            selection = sidebarTab == .changes ? changes.first?.id : nil
+            installingPage = false
+            noteLocationChange()
+            watcher = incoming
+            loadBlame()
+            if needsRefresh { await refresh() }
+            else { await validateAnnotations(changes: changes, root: target.url) }
+            return
         }
         let next = target.isFile ? target.url.lastPathComponent : select
         if selection == next {
@@ -432,24 +568,14 @@ final class RepoModel: ObservableObject {
             return
         }
         do {
-            let showAll = sidebarTab == .files
-            let (changes, unchanged, branch, worktrees) = try await Task.detached {
-                let changes = try Git.changes(in: root)
-                var unchanged: [FileChange] = []
-                if showAll {
-                    let changed = Set(changes.map(\.path))
-                    unchanged = try Git.allFiles(in: root)
-                        .filter { !changed.contains($0) }
-                        .map { FileChange(status: " ", path: $0, oldPath: nil) }
-                }
-                return (changes, unchanged, Git.branch(in: root), Git.worktrees(in: root))
-            }.value
+            let tab = sidebarTab
+            let repo = try await Task.detached { try RepositorySnapshot(root: root, tab: tab) }.value
             guard root == self.root else { return } // repo switched meanwhile
-            if self.branch != branch { self.branch = branch }
-            if self.worktrees != worktrees { self.worktrees = worktrees }
-            if self.changes != changes { self.changes = changes }
+            if branch != repo.branch { branch = repo.branch }
+            if worktrees != repo.worktrees { worktrees = repo.worktrees }
+            if changes != repo.changes { changes = repo.changes }
             // Off the Files tab its list stays as it was, to be there again when the tab is.
-            if showAll, self.unchanged != unchanged { self.unchanged = unchanged }
+            if tab == .files, unchanged != repo.unchanged { unchanged = repo.unchanged }
 
             // The shown file is gone (no longer changed and not on disk): show the first change.
             let known = Set(changes.map(\.path) + unchanged.map(\.path))
@@ -466,6 +592,7 @@ final class RepoModel: ObservableObject {
             loadDiff() // the shown file may have changed on disk
             loadAllChanges()
             if historyLoaded { await loadHistory() } // new commits, checkouts
+            guard root == self.root else { return }
             await validateAnnotations(changes: changes, root: root)
         } catch {
             // Transient failures (e.g. mid-rebase) are ignored; the next file event retries.
@@ -579,40 +706,12 @@ extension RepoModel {
         let previous = allChanges ?? []
         let rendering = DiffRendering()
         Task {
-            let result = await Task.detached { () -> Result<[CommitFile]?, PageError> in
-                let old = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-                var changed = previous.map(\.change) != changes
-                // The diffs first: too many lines are not rendered at all.
-                var lines = 0
-                var raws: [String] = []
-                // An unborn repository uses the empty tree. Probe once for the entire page.
-                lazy var base = Git.base(in: root)
-                for change in changes {
-                    let raw: String
-                    do {
-                        raw = try Git.diff(for: change, in: root, context: rendering.context(for: change),
-                                           baseRevision: change.isUntracked ? nil : base)
-                    } catch {
-                        return .failure(.readFailed(error.localizedDescription))
-                    }
-                    lines += raw.utf8.count(where: { $0 == UInt8(ascii: "\n") })
-                    guard lines <= Self.allChangesLineLimit else { return .failure(.tooManyChanges) }
-                    raws.append(raw)
-                }
-                let files = zip(changes, raws).map { change, raw -> CommitFile in
-                    if let was = old[change.id], was.change == change,
-                       rendering.canReuse(was.diff, for: change, raw: raw) { return was }
-                    changed = true
-                    let diff = rendering.workingTree(change, raw: raw, in: root) {
-                        (try? Git.diff(for: change, in: root, context: rendering.context,
-                                       baseRevision: change.isUntracked ? nil : base)) ?? raw
-                    }
-                    return CommitFile(change: change, diff: diff)
-                }
-                return .success(changed ? files : nil)
+            let result = await Task.detached {
+                Self.renderPage(changes, in: root, rendering: rendering, previous: previous)
             }.value
             guard generation == allChangesGeneration, wantsAllChanges else { return }
             switch result {
+            case .failure(.cancelled): return
             case .failure(.tooManyChanges):
                 setTooManyChanges(true)
             case .failure(.readFailed(let message)):
@@ -626,9 +725,65 @@ extension RepoModel {
         }
     }
 
+    nonisolated private static func renderPage(_ changes: [FileChange], in root: URL, rendering: DiffRendering,
+                                               previous: [CommitFile]) -> Result<[CommitFile]?, PageError> {
+        guard changes.count <= allChangesFileLimit else { return .failure(.tooManyChanges) }
+        let old = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var changed = previous.map(\.change) != changes
+        // The diffs first: too many lines are not rendered at all.
+        var lines = 0
+        var raws: [String] = []
+        // An unborn repository uses the empty tree. Probe once for the entire page.
+        lazy var base = Git.base(in: root)
+        for change in changes {
+            if Task.isCancelled { return .failure(.cancelled) }
+            let raw: String
+            do {
+                raw = try Git.diff(for: change, in: root, context: rendering.context(for: change),
+                                   baseRevision: change.isUntracked ? nil : base)
+            } catch {
+                return .failure(.readFailed(error.localizedDescription))
+            }
+            lines += raw.utf8.count(where: { $0 == UInt8(ascii: "\n") })
+            guard lines <= Self.allChangesLineLimit else { return .failure(.tooManyChanges) }
+            raws.append(raw)
+        }
+        var files: [CommitFile] = []
+        for (change, raw) in zip(changes, raws) {
+            if Task.isCancelled { return .failure(.cancelled) }
+            if let was = old[change.id], was.change == change,
+               rendering.canReuse(was.diff, for: change, raw: raw) {
+                files.append(was)
+                continue
+            }
+            changed = true
+            let diff = rendering.workingTree(change, raw: raw, in: root) {
+                (try? Git.diff(for: change, in: root, context: rendering.context,
+                               baseRevision: change.isUntracked ? nil : base)) ?? raw
+            }
+            files.append(CommitFile(change: change, diff: diff))
+        }
+        return .success(changed ? files : nil)
+    }
+
     private enum PageError: Error {
+        case cancelled
         case tooManyChanges
         case readFailed(String)
+    }
+
+    nonisolated private static func renderCommit(_ hash: String, in root: URL, rendering: DiffRendering) throws -> RenderedCommit {
+        let details = try Git.commitDetails(hash, in: root, context: rendering.context)
+        let plain = details.files.count > Self.highlightFileLimit
+        let files = try details.files.map { file in
+            try Task.checkCancellation()
+            let diff = rendering.committed(file.change, patch: file.patch, in: details,
+                                           root: root, plain: plain)
+            return CommitFile(change: file.change, diff: diff)
+        }
+        return RenderedCommit(hash: details.hash, parents: details.parents, author: details.author,
+                              email: details.email, date: details.date, subject: details.subject,
+                              body: details.body, files: files)
     }
 
     fileprivate func loadCommit() {
@@ -641,19 +796,8 @@ extension RepoModel {
         }
         let rendering = DiffRendering()
         Task {
-            let result = await Task.detached { () -> Result<RenderedCommit, Error> in
-                Result {
-                    let details = try Git.commitDetails(hash, in: root, context: rendering.context)
-                    let plain = details.files.count > Self.highlightFileLimit
-                    let files = details.files.map { file in
-                        let diff = rendering.committed(file.change, patch: file.patch, in: details,
-                                                       root: root, plain: plain)
-                        return CommitFile(change: file.change, diff: diff)
-                    }
-                    return RenderedCommit(hash: details.hash, parents: details.parents, author: details.author,
-                                          email: details.email, date: details.date, subject: details.subject,
-                                          body: details.body, files: files)
-                }
+            let result = await Task.detached {
+                Result { try Self.renderCommit(hash, in: root, rendering: rendering) }
             }.value
             guard generation == commitGeneration else { return }
             switch result {
