@@ -245,9 +245,57 @@ private struct RepoTitle: View {
                     .background(Capsule().fill(.quaternary))
             }
         }
+        .padding(.vertical, 5)
+        .overlay(alignment: .bottom) {
+            WorktreeProgress(switching: model.isSwitchingRepository)
+        }
         .padding(.leading, 6)
         .help(model.target?.url.path ?? "")
         .background(ToolbarPriorities())
+    }
+}
+
+/// Keep the title's width fixed while Git prepares the next worktree. There is no
+/// reliable completion fraction, so a moving segment signals activity only.
+private struct WorktreeProgress: View {
+    let switching: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+
+    var body: some View {
+        ZStack {
+            if visible {
+                Capsule()
+                    .fill(.blue.opacity(reduceMotion ? 1 : 0.32))
+                    .overlay {
+                        if !reduceMotion {
+                            GeometryReader { proxy in
+                                let width = proxy.size.width
+                                Capsule()
+                                    .fill(.blue)
+                                    .frame(width: width * 0.4)
+                                    .phaseAnimator([false, true]) { segment, trailing in
+                                        segment.offset(x: trailing ? width * 0.6 : 0)
+                                    } animation: { _ in .easeInOut(duration: 0.8) }
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Switching worktrees")
+                    .transition(.opacity)
+            }
+        }
+        .frame(height: 2)
+        .allowsHitTesting(false)
+        .task(id: switching) {
+            // Fast switches should finish without a flash or a delay to the actual swap.
+            if switching {
+                do { try await Task.sleep(for: .milliseconds(200)) }
+                catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.14)) { visible = switching }
+        }
     }
 }
 

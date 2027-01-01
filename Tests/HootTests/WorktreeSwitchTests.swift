@@ -41,6 +41,8 @@ final class WorktreeSwitchTests: XCTestCase {
         XCTAssertEqual(model.allChanges?.count, 0)
         model.sidebarVisibility = .detailOnly
         var subscriptions = Set<AnyCancellable>()
+        var switching: [Bool] = []
+        model.$isSwitchingRepository.sink { switching.append($0) }.store(in: &subscriptions)
         model.$branch.sink { XCTAssertFalse($0.isEmpty) }.store(in: &subscriptions)
         model.$worktrees.sink { XCTAssertEqual($0.count, 2) }.store(in: &subscriptions)
         model.$allChanges.sink { XCTAssertEqual($0?.count, 0) }.store(in: &subscriptions)
@@ -49,6 +51,7 @@ final class WorktreeSwitchTests: XCTestCase {
         XCTAssertEqual(model.sidebarVisibility, .detailOnly)
         await model.open(.repository(main))
         XCTAssertEqual(model.branch, "main")
+        XCTAssertEqual(switching, [false, true, false, true, false])
     }
 
     @MainActor
@@ -112,10 +115,12 @@ final class WorktreeSwitchTests: XCTestCase {
         task.cancel()
         await task.value
         XCTAssertEqual(model.root, main)
+        XCTAssertFalse(model.isSwitchingRepository)
         XCTAssertNil(model.error)
         await model.open(.repository(root.appendingPathComponent("missing")))
         XCTAssertEqual(model.root, main)
         XCTAssertEqual(model.branch, "main")
         XCTAssertNotNil(model.error)
+        XCTAssertFalse(model.isSwitchingRepository)
     }
 }

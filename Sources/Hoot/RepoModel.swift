@@ -370,6 +370,7 @@ final class RepoModel: ObservableObject {
         }
     }
 
+    @Published private(set) var isSwitchingRepository = false
     private var openGeneration = 0
     private var installingPage = false
 
@@ -396,11 +397,17 @@ final class RepoModel: ObservableObject {
         openGeneration += 1
         let generation = openGeneration
         let switching = isRepository && !isFileWindow && target.isRepository && select == nil
+        // A new request can supersede an in-flight switch, even by returning to the visible tree.
+        let preparing = switching && target != self.target
+        if isSwitchingRepository != preparing { isSwitchingRepository = preparing }
         var prepared: RepositorySnapshot?
         var incoming: FileWatcher?
         var needsRefresh = false
         if switching {
-            if target == self.target { return }
+            guard preparing else { return }
+            defer {
+                if generation == openGeneration { isSwitchingRepository = false }
+            }
             // Catch edits by the agent while its diff is being prepared.
             incoming = FileWatcher(root: target.url) { [weak self] in
                 Task { @MainActor in
