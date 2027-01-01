@@ -13,12 +13,13 @@ import TreeSitterSwift
 import TreeSitterTOML
 import TreeSitterTSX
 import TreeSitterTypeScript
+import TreeSitterXML
 import TreeSitterYAML
 
 // MARK: - Languages
 
 public enum SyntaxLanguage: String, CaseIterable, Sendable {
-    case python, javascript, typescript, tsx, json, css, html, bash, go, rust, swift, yaml, markdown, toml
+    case python, javascript, typescript, tsx, json, css, html, xml, bash, go, rust, swift, yaml, markdown, toml
 
     /// Picks the grammar from a file name; nil means "no highlighting".
     public static func detect(path: String) -> SyntaxLanguage? {
@@ -31,6 +32,7 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
         case "json": return .json
         case "css": return .css
         case "html", "htm": return .html
+        case "xml", "gpx", "tcx", "kml", "svg", "plist", "xsd", "xsl", "xslt", "xhtml": return .xml
         case "sh", "bash", "zsh": return .bash
         case "go": return .go
         case "rs": return .rust
@@ -52,6 +54,7 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
         case .json: tree_sitter_json()
         case .css: tree_sitter_css()
         case .html: tree_sitter_html()
+        case .xml: tree_sitter_xml()
         case .bash: tree_sitter_bash()
         case .go: tree_sitter_go()
         case .rust: tree_sitter_rust()

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Syntax
 import XCTest
 @testable import Hoot
 
@@ -705,6 +706,43 @@ final class DocumentTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(model.annotationsMarkdown, "## Note.md:5\nCheck\n")
+    }
+
+    func testXMLGrammarAndExtensions() throws {
+        for ext in ["xml", "gpx", "TCX", "kml", "svg", "plist", "xsd", "xsl", "xslt", "xhtml"] {
+            XCTAssertEqual(SyntaxLanguage.detect(path: "folder/file." + ext), .xml, ext)
+        }
+        XCTAssertEqual(SyntaxLanguage.detect(path: "index.html"), .html)
+        let line = #"<trkpt lat="48.1" lon="11.5"/>"#
+        let runs = try XCTUnwrap(syntaxHighlighter.lineTokens(for: line, language: .xml)?.first)
+        func scope(at column: Int) -> String? {
+            runs.first { $0.range.contains(column) }.map { syntaxHighlighter.scopeName($0.scope) }
+        }
+        XCTAssertEqual(scope(at: 1), "tag")
+        XCTAssertEqual(scope(at: 7), "attribute")
+        XCTAssertEqual(scope(at: 12), "string")
+    }
+
+    @MainActor
+    func testStandaloneGPXUsesExtensionEvenWithXMLDeclaration() async throws {
+        _ = NSApplication.shared
+        let text = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <gpx version="1.1" creator="Hoot">
+          <trk><trkseg><trkpt lat="48.1" lon="11.5"/></trkseg></trk>
+        </gpx>
+        """
+        for ext in ["GPX", "txt"] {
+            let file = root.appendingPathComponent("Track." + ext)
+            try Data(text.utf8).write(to: file)
+            let model = RepoModel(annotationLibrary: library)
+            await model.open(try OpenTarget.resolve(file))
+            for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+            let row = try XCTUnwrap(model.rendered?.unified.first { $0.key?.line == 3 })
+            let colors = row.text.runs.compactMap { $0.swiftUI.foregroundColor }
+            if ext == "GPX" { XCTAssertGreaterThan(Set(colors).count, 1) }
+            else { XCTAssertTrue(colors.isEmpty) }
+        }
     }
 
     @MainActor

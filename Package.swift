@@ -20,10 +20,12 @@ let package = Package(
     name: "Hoot",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", exact: "0.25.0"),
+        // The upstream 0.25.0 tag was removed. Keep the revision from Package.resolved.
+        .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", revision: "08ef81eb8620617b55b08868126707ad72bf754f"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-typescript", exact: "0.23.2"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-json", exact: "0.24.8"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-html", exact: "0.23.2"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-xml", exact: "0.7.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-bash", exact: "0.25.1"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-go", exact: "0.25.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-rust", exact: "0.24.2"),
@@ -64,6 +66,7 @@ let package = Package(
                 .product(name: "TreeSitterTypeScript", package: "tree-sitter-typescript"),
                 .product(name: "TreeSitterJSON", package: "tree-sitter-json"),
                 .product(name: "TreeSitterHTML", package: "tree-sitter-html"),
+                .product(name: "TreeSitterXML", package: "tree-sitter-xml"),
                 .product(name: "TreeSitterBash", package: "tree-sitter-bash"),
                 .product(name: "TreeSitterGo", package: "tree-sitter-go"),
                 .product(name: "TreeSitterRust", package: "tree-sitter-rust"),

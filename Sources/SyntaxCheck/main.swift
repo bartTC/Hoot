@@ -14,6 +14,7 @@ let samples: [SyntaxLanguage: String] = [
     .json: "{\"a\": [1, true, null]}\n",
     .css: ".a { color: red; }\n",
     .html: "<div class=\"a\">x</div>\n",
+    .xml: "<gpx><trkpt lat=\"48.1\" lon=\"11.5\"/></gpx>\n",
     .bash: "echo \"$HOME\" # c\n",
     .go: "package main\nfunc main() { _ = \"x\" }\n",
     .rust: "fn main() { let x = 1; }\n",
