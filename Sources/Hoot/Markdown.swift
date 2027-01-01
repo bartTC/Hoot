@@ -62,7 +62,7 @@ struct MarkdownFold: Equatable {
     /// file changes further down.
     var key: Int { lines.lowerBound }
 
-    /// Among the unfolded keys of a file: all of its folds are unfolded (no fold has this key).
+    /// Line zero in a file's unfolded lines means all of its folds are unfolded.
     static let allKey = 0
 }
 
@@ -93,15 +93,15 @@ extension MarkdownDocument {
     /// - Parameters:
     ///   - context: how many unchanged blocks stay before and after each change (View →
     ///     Context Lines); `DiffContext.wholeFile` folds nothing.
-    ///   - unfolded: the folds (`MarkdownFold.key`) that are shown anyway.
-    ///   - pinned: whether an unchanged block stays like a changed one (it has a note).
-    func items(context: Int, unfolded: Set<Int>, pinned: (MarkdownRow) -> Bool) -> [MarkdownItem<MarkdownRow>] {
+    ///   - unfolded: source lines the reader has explicitly revealed.
+    ///   - pinned: whether a note or its editor keeps this block visible.
+    func items(context: Int, unfolded: IndexSet, pinned: (MarkdownRow) -> Bool) -> [MarkdownItem<MarkdownRow>] {
         Self.folded(rows, hasChanges: !changeStarts.isEmpty, context: context, unfolded: unfolded,
                     pinned: pinned) { ($0, $0.change == .context) }
     }
 
     /// The side-by-side rows, folded like the stacked ones.
-    func splitItems(context: Int, unfolded: Set<Int>,
+    func splitItems(context: Int, unfolded: IndexSet,
                     pinned: (MarkdownRow) -> Bool) -> [MarkdownItem<MarkdownSplitRow>] {
         Self.folded(split, hasChanges: !splitChangeStarts.isEmpty, context: context, unfolded: unfolded,
                     pinned: pinned) {
@@ -112,7 +112,7 @@ extension MarkdownDocument {
     /// - Parameter shown: a row's block (the new version's, where it has both) and whether the
     ///   row is unchanged.
     private static func folded<Row: Identifiable>(
-        _ rows: [Row], hasChanges: Bool, context: Int, unfolded: Set<Int>, pinned: (MarkdownRow) -> Bool,
+        _ rows: [Row], hasChanges: Bool, context: Int, unfolded: IndexSet, pinned: (MarkdownRow) -> Bool,
         shown: (Row) -> (block: MarkdownRow?, unchanged: Bool)
     ) -> [MarkdownItem<Row>] where Row.ID == Int {
         // A file without changes (or all new, or deleted) is read as a whole.
@@ -121,11 +121,11 @@ extension MarkdownDocument {
         let context = max(context, 0)
         let blocks = rows.map { shown($0).block }
 
-        // How far each row is from the nearest one that stays: a changed or a pinned one.
+        // Only changes get surrounding context. An annotation keeps its own block visible.
         var distance = [Int](repeating: .max, count: rows.count)
         var nearest: Int?
         for (i, row) in rows.enumerated() {
-            if !shown(row).unchanged || blocks[i].map(pinned) ?? true { nearest = i }
+            if !shown(row).unchanged { nearest = i }
             if let nearest { distance[i] = i - nearest }
         }
         nearest = nil
@@ -146,9 +146,10 @@ extension MarkdownDocument {
         var i = 0
         while i < rows.count {
             var end = i
-            while end < rows.count, distance[end] > context { end += 1 }
+            while end < rows.count, distance[end] > context, let block = blocks[end],
+                  !unfolded.contains(block.lines.lowerBound), !pinned(block) { end += 1 }
             if end - i >= smallestFold, let first = blocks[i]?.lines, let last = blocks[end - 1]?.lines,
-               first.lowerBound <= last.upperBound, !unfolded.contains(first.lowerBound) {
+               first.lowerBound <= last.upperBound {
                 if let text = (i..<end).reversed().lazy.compactMap(heading).first { section = (text, true) }
                 items.append(.fold(MarkdownFold(rows: i..<end, lines: first.lowerBound...last.upperBound,
                                                 heading: section?.folded == true ? section?.text : nil)))

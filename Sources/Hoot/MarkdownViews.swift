@@ -72,7 +72,8 @@ extension RepoModel {
     }
 
     func unfold(_ fold: MarkdownFold, path: String, commit: String? = nil) {
-        unfoldedMarkdown[Self.foldsKey(path, commit), default: []].insert(fold.key)
+        // A new note can split this fold. Keep both sides open.
+        unfoldedMarkdown[Self.foldsKey(path, commit), default: []].insert(integersIn: fold.lines)
     }
 
     /// Unfolds every fold of a file (⇧-click on one of them). The folds above unfold too, so

@@ -396,6 +396,61 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(document.rows.filter { !$0.isOld }.map(\.source), new)
     }
 
+    @MainActor
+    func testAnnotatingMarkdownKeepsVisibleContextInBothLayouts() async throws {
+        _ = NSApplication.shared
+        let path = "Notes.md"
+        let lines = (1...7).flatMap { ["Paragraph \($0)", ""] }
+            + ["```", "formula", "```", "", "- First", "- Second", "", "## Places of supply", ""]
+        let prefix = lines.joined(separator: "\n") + "\n"
+        let new = prefix + "New\n"
+        let count = lines.count + 1
+        let raw = "@@ -1,\(count) +1,\(count) @@\n" + lines.map { " \($0)\n" }.joined() + "-Old\n+New\n"
+        let diff = DiffRenderer.render(raw, changeID: path, tabWidth: 4, showHunkHeaders: false)
+        let document = try XCTUnwrap(MarkdownRenderer.document(diff: diff, old: prefix + "Old\n",
+            new: new, style: .init(tabWidth: 4, dark: false)))
+        let file = root.appendingPathComponent(path)
+        try Data(new.utf8).write(to: file)
+        let model = RepoModel(annotationLibrary: library)
+        await model.open(.file(file))
+        for _ in 0..<100 where model.rendered == nil { try await Task.sleep(for: .milliseconds(20)) }
+
+        func folds() -> [[MarkdownFold]] {
+            [model.markdownItems(document, path: path, context: 3).compactMap(\.fold),
+             model.markdownSplitItems(document, path: path, context: 3).compactMap(\.fold)]
+        }
+        let initial = folds()
+        let fold = try XCTUnwrap(initial[0].first)
+        XCTAssertEqual(fold.lines, 1...16) // Includes the formula just above the three context blocks.
+        XCTAssertEqual(initial, [[fold], [fold]])
+        let heading = NoteAnchor(path: path, key: LineKey(side: .context, line: count - 2))
+        model.beginEditing(heading)
+        XCTAssertEqual(model.editing?.note.anchor, heading)
+        XCTAssertEqual(folds(), initial)
+        model.cancelEditing()
+        XCTAssertEqual(folds(), initial)
+        model.beginEditing(heading)
+        model.editorDraft.text = "Check heading"
+        model.saveEditing()
+        XCTAssertEqual(model.annotations.first?.anchor, heading)
+        XCTAssertEqual(folds(), initial)
+
+        // Annotating a manually revealed paragraph must not fold the rest of the run again.
+        model.unfold(fold, path: path)
+        let paragraph = NoteAnchor(path: path, key: LineKey(side: .context, line: 7))
+        model.beginEditing(paragraph)
+        XCTAssertEqual(model.editing?.note.anchor, paragraph)
+        XCTAssertEqual(folds(), [[], []])
+        model.editorDraft.text = "Check paragraph"
+        model.saveEditing()
+        XCTAssertEqual(folds(), [[], []])
+        model.unfoldedMarkdown = [:]
+        // A saved note in otherwise hidden text keeps just its own paragraph visible.
+        XCTAssertEqual(folds().map { $0.map(\.lines) }, [[1...5, 9...16], [1...5, 9...16]])
+        model.unfold(try XCTUnwrap(folds()[0].first), path: path)
+        XCTAssertEqual(folds().map { $0.map(\.lines) }, [[9...16], [9...16]])
+    }
+
     func testUnfoldDurationUsesAllHiddenLinesAndStaysBounded() {
         func duration(_ lines: Int) -> TimeInterval {
             MarkdownFold(rows: 8..<11, lines: 20...(19 + lines), heading: nil).openingDuration

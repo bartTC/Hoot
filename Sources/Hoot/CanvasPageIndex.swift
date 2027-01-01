@@ -6,7 +6,7 @@ struct CanvasFileState: Equatable {
     let path: String
     let render: UUID
     let collapsed: Bool
-    let unfolded: Set<Int>
+    let unfolded: IndexSet
     let notes: [Annotation]
     let editing: EditSession?
     var hasNotes: Bool { editing != nil || !notes.isEmpty }
