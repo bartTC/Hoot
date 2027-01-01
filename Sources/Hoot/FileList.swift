@@ -175,11 +175,14 @@ private struct FileOutline: NSViewRepresentable {
         shown.setExpanded = setExpanded
         shown.update(root: root, changes: changes, folderTree: folderTree, unchanged: unchanged, selection: selection, font: font)
         guard shown.scrollView.isHidden else { return }
-        // The keyboard stays in the file list when it was there.
-        let hadFocus = other.outline.window?.firstResponder === other.outline
-        other.scrollView.isHidden = true
+        // Hiding the first responder makes AppKit search the window's key views,
+        // which can reenter SwiftUI's focus graph while this update is in progress.
         shown.scrollView.isHidden = false
-        if hadFocus { shown.outline.window?.makeFirstResponder(shown.outline) }
+        if let window = container.window, let focused = window.firstResponder as? NSView,
+           focused.isDescendant(of: other.scrollView) {
+            window.makeFirstResponder(shown.outline)
+        }
+        other.scrollView.isHidden = true
     }
 }
 

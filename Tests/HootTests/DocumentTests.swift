@@ -519,6 +519,65 @@ final class DocumentTests: XCTestCase {
     }
 
     @MainActor
+    private func visibleOutline(_ view: NSView) -> NSOutlineView? {
+        guard !view.isHidden else { return nil }
+        if let outline = view as? NSOutlineView { return outline }
+        for child in view.subviews {
+            if let outline = visibleOutline(child) { return outline }
+        }
+        return nil
+    }
+
+    @MainActor
+    func testSidebarTransfersFocusBeforeHidingTheOldList() throws {
+        final class FocusWindow: NSWindow {
+            var directTransfers = 0
+
+            override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+                if let old = firstResponder as? NSOutlineView, let next = responder as? NSOutlineView,
+                   old !== next, !old.isHiddenOrHasHiddenAncestor, !next.isHiddenOrHasHiddenAncestor {
+                    directTransfers += 1
+                }
+                return super.makeFirstResponder(responder)
+            }
+        }
+
+        _ = NSApplication.shared
+        let model = RepoModel(annotationLibrary: library)
+        let panes = FileListPanes()
+        let handle = WindowHandle()
+        func list(_ showAll: Bool) -> FileListView {
+            FileListView(model: model, handle: handle, panes: panes, showAll: showAll)
+        }
+        let window = FocusWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+                                 styleMask: [.titled], backing: .buffered, defer: false)
+        let view = NSHostingView(rootView: list(false))
+        view.frame = NSRect(x: 0, y: 0, width: 280, height: 400)
+        window.contentView?.addSubview(view)
+        defer { window.contentView = nil }
+        view.layoutSubtreeIfNeeded()
+        let changes = try XCTUnwrap(visibleOutline(view))
+        XCTAssertTrue(window.makeFirstResponder(changes))
+        view.rootView = list(true)
+        view.layoutSubtreeIfNeeded()
+        let files = try XCTUnwrap(visibleOutline(view))
+        XCTAssertTrue(files !== changes)
+        XCTAssertTrue(window.firstResponder === files)
+        view.rootView = list(false)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertTrue(window.firstResponder === changes)
+        XCTAssertEqual(window.directTransfers, 2)
+
+        let editor = NSTextView(frame: NSRect(x: 280, y: 0, width: 320, height: 400))
+        window.contentView?.addSubview(editor)
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        view.rootView = list(true)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertTrue(visibleOutline(view) === files)
+        XCTAssertTrue(window.firstResponder === editor)
+    }
+
+    @MainActor
     func testExpandingAndReadingAFolderInTheSidebar() async throws {
         _ = NSApplication.shared
         let docs = root.appendingPathComponent("docs", isDirectory: true)
@@ -537,14 +596,6 @@ final class DocumentTests: XCTestCase {
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = view
         defer { window.contentView = nil }
-        func visibleOutline(_ view: NSView) -> NSOutlineView? {
-            guard !view.isHidden else { return nil }
-            if let outline = view as? NSOutlineView { return outline }
-            for child in view.subviews {
-                if let outline = visibleOutline(child) { return outline }
-            }
-            return nil
-        }
         view.layoutSubtreeIfNeeded()
         let outline = try XCTUnwrap(visibleOutline(view))
         XCTAssertEqual(outline.numberOfRows, 1)
