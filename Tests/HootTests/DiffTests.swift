@@ -51,4 +51,68 @@ final class DiffTests: XCTestCase {
         XCTAssertEqual(diff.lineTexts[LineKey(side: .removed, line: 3)], "\tlet n = 1")
         XCTAssertEqual(diff.lineTexts[LineKey(side: .added, line: 7)], "end")
     }
+
+    // MARK: Parsing
+
+    func testEachHunkNumbersItsLinesFromItsHeader() {
+        let parsed = DiffParser.parse("@@ -1,2 +1,2 @@ func a()\n one\n-two\n+TWO\n@@ -10,2 +10,3 @@\n ten\n+new\n eleven\n")
+        XCTAssertEqual(parsed.hunks.map(\.header), ["@@ -1,2 +1,2 @@ func a()", "@@ -10,2 +10,3 @@"])
+        guard parsed.hunks.count == 2 else { return }
+        XCTAssertEqual(parsed.hunks[0].lines.map(\.key),
+                       [LineKey(side: .context, line: 1), LineKey(side: .removed, line: 2), LineKey(side: .added, line: 2)])
+        XCTAssertEqual(parsed.hunks[1].lines.map(\.oldNo), [10, nil, 11])
+        XCTAssertEqual(parsed.hunks[1].lines.map(\.newNo), [10, 11, 12])
+
+        // A header without counts (one line), and an added file.
+        let added = DiffParser.parse("@@ -0,0 +1 @@\n+only\n\\ No newline at end of file\n")
+        XCTAssertEqual(added.hunks.first?.lines.map(\.key), [LineKey(side: .added, line: 1)])
+        XCTAssertEqual(added.hunks.first?.lines.first?.noNewlineAtEnd, true)
+    }
+
+    func testPatchOfSeveralFilesKeepsFileHeadersOutOfTheLines() {
+        let parsed = DiffParser.parse("""
+        diff --git a/a.txt b/a.txt
+        index 1111111..2222222 100644
+        --- a/a.txt
+        +++ b/a.txt
+        @@ -1 +1 @@
+        -a
+        +A
+        diff --git a/b.txt b/b.txt
+        new file mode 100644
+        --- /dev/null
+        +++ b/b.txt
+        @@ -0,0 +1 @@
+        +b
+
+        """)
+        XCTAssertEqual(parsed.hunks.map { $0.lines.map { "\($0.kind) \($0.text)" } }, [["removed a", "added A"], ["added b"]])
+        XCTAssertEqual(parsed.notes, ["new file mode 100644"])
+        XCTAssertFalse(parsed.isBinary)
+    }
+
+    func testBinaryFilesAndModeOrRenameNotes() {
+        let binary = DiffParser.parse("diff --git a/i.png b/i.png\nindex 1..2 100644\nBinary files a/i.png and b/i.png differ\n")
+        XCTAssertTrue(binary.isBinary)
+        XCTAssertTrue(binary.hunks.isEmpty)
+        XCTAssertTrue(DiffParser.parse("GIT binary patch\nliteral 4\n").isBinary)
+
+        let renamed = DiffParser.parse("""
+        diff --git a/old.sh b/new.sh
+        old mode 100644
+        new mode 100755
+        similarity index 100%
+        rename from old.sh
+        rename to new.sh
+
+        """)
+        XCTAssertEqual(renamed.notes, ["old mode 100644", "new mode 100755", "similarity index 100%",
+                                       "rename from old.sh", "rename to new.sh"])
+        XCTAssertTrue(renamed.hunks.isEmpty)
+        XCTAssertFalse(renamed.isBinary)
+
+        let rendered = DiffRenderer.render("Binary files a/i.png and b/i.png differ\n", changeID: "i.png", tabWidth: 4)
+        XCTAssertTrue(rendered.isBinary)
+        XCTAssertTrue(rendered.lineTexts.isEmpty)
+    }
 }
